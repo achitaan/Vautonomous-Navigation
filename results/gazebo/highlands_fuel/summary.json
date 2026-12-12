@@ -1,0 +1,14 @@
+{
+  "map": "Cedar Highlands",
+  "destination": "Valley Fuel",
+  "goal": 1,
+  "frames": 450,
+  "tracking": 450,
+  "sim_s": 44.9,
+  "wall_mean_ms": 587.1776933333333,
+  "xy_rmse_m": 1.8973895419233227,
+  "goal_error_m": 14.655756363968397,
+  "final_speed_mps": 5.5316,
+  "contact": false,
+  "success": false
+}

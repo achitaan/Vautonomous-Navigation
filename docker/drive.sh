@@ -6,7 +6,7 @@ DESKTOP=osrf/ros:humble-desktop-full@sha256:1db1e4e941d4f77fab55bcd479158a752733
 NAME=vautonomous-cedar
 WORK="$ROOT/build/gazebo"
 common=(--rm --user "$(id -u):$(id -g)" -e HOME=/ws -e LIBGL_ALWAYS_SOFTWARE=1
-    -e VD_SPECTATOR="${VD_SPECTATOR:-0}" -e LP_NUM_THREADS=2 -e ROS_LOCALHOST_ONLY=1 -e ROS_DOMAIN_ID=37
+    -e VD_LAB="${VD_LAB:-0}" -e VD_SPECTATOR="${VD_SPECTATOR:-0}" -e LP_NUM_THREADS=2 -e ROS_LOCALHOST_ONLY=1 -e ROS_DOMAIN_ID=37
     -e IGN_PARTITION=cedar -e GZ_PARTITION=cedar -e IGN_IP=127.0.0.1 -e GZ_IP=127.0.0.1
     -v "$ROOT/integrations:/app:ro" -v "$WORK:/ws" -v "$ROOT/docker:/scripts:ro" -w /ws)
 running() {

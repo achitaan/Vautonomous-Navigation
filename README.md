@@ -4,6 +4,19 @@ A stereo-vision car simulator for **Gazebo Fortress, ROS 2 Humble and RViz**. Pi
 
 ![A recorded Gazebo frame on the Cedar Valley farm road](docs/cedar.jpg)
 
+## Live test console
+
+Run `./sim lab` after setup, then open the local address ending in `/lab` printed by the launcher in the **cloud desktop** browser. The default map is Cedar Highlands. The command starts Gazebo Fortress, ROS 2 Humble, the stereo estimator, the C++ controller and a loopback web server. The server presents Gazebo camera frames, measured poses and the driver's world model. The browser does no driving simulation.
+
+1. Choose a destination from the title menu. Start with **Foxglove Farm** for a 65 m run or **Valley Fuel** for a traffic light. Press **Start drive**. Try **Pause**, **Step**, **Brake** or **Reset**. Changing destinations pauses the car. Reset returns to the start and keeps the destination.
+2. Choose **Chase camera**, **Left camera**, **Right camera**, **Depth preview** or **World model**. The chase view uses the Gazebo exposure timestamp. Stereo previews show the latest available images. Only the stereo pair feeds the estimator. The map compares the measured path with Visual-SLAM. Click a chart title to change its signal.
+3. **Save replay** pauses and copies the recent telemetry into the tab. **Export CSV** downloads the samples. The console keeps up to 3,600 samples in memory. The complete drive log and world are in `build/last.jsonl` and `build/last.jsonl.world`. Copy those files before the next launch. Recorded video requires a separate trial with `--video`.
+4. To see the native windows too, run `docker/drive.sh views` in a second shell, or launch with `./sim lab --desktop`. To switch maps, run `./sim stop` and then `./sim lab --map circuit` or `./sim lab --map cedar`. Maps are loaded from the same files used by the native simulator.
+
+**Run library** contains 78 recordings including two startup checks, the new Highlands traffic-light timeout and the successful farm test. Compare two traces by elapsed simulation time, jump to decision changes and inspect individual frames. The two video-backed drives are labeled Recorded drive and Signal trial. Other recordings show logged positions with available measurements. **Results** separates the 120 synthetic policy tests, camera trials and perception checks. See [the experiment notes](results/gazebo/README.md) for protocols.
+
+For offline inspection, `./sim telemetry` builds `build/telemetry/Vautonomous-Telemetry.html` with the data and fonts embedded. Open that file in a browser or serve its directory locally. **Import log** accepts one JSONL drive and its optional `.world` file selected together. For multi-episode files it opens the final episode. New imports stay in the tab. The chart clock is simulated time. Frame time includes wall-clock processing and may include initialization for the first frame.
+
 ## Drive in the prepared cloud environment
 
 Open the shared Linux desktop first. From the Docker-enabled shell run
@@ -87,6 +100,6 @@ For the optional Chromium integration test, launch `./sim start --cpu --map high
 
 ## Evidence and limits
 
-All 18 map-goal checks passed with accurate poses. The initial 30/30 camera benchmark covers one short approach. Four native farm drives finished within 1.31 m of the goal across Cedar Valley and Highlands. The independent Quarry camera drive stopped within 0.25 m of Brake Pad. Longer camera trips exposed localization drift, stalled decisions and lane departures. A lamp housing fix and a range gate address two specific causes of stalled signals. Read the [paper](paper/Vautonomous-Driving.pdf) and [route traces](results/routes/README.md) for measured failures, timeouts and development runs. This is a simulation research project. Do not connect its commands to real vehicles.
+All 18 map-goal checks passed with accurate poses. The initial 30/30 camera benchmark covers one short approach. Five native farm drives finished within 1.31 m of the goal across Cedar Valley and Highlands. The independent Quarry camera drive stopped within 0.25 m of Brake Pad. Longer camera trips exposed localization drift, stalled decisions and lane departures. A lamp housing fix and a range gate address two specific causes of stalled signals. Read the [paper](paper/Vautonomous-Driving.pdf) and [route traces](results/routes/README.md) for measured failures, timeouts and development runs. This is a simulation research project. Do not connect its commands to real vehicles.
 
 Run `python3 tests/evidence.py` to recompute frame counts, trajectory errors, contacts and completion checks from the archived CSV traces. For current Gazebo trial recording instructions, see [native experiment notes](results/gazebo/README.md).

@@ -34,6 +34,24 @@ const server = createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   if (!['GET', 'HEAD'].includes(req.method)) return res.writeHead(405).end()
   try {
+    if (file === '/lab' && !replay && process.env.VD_LAB === '1') {
+      const page = await readFile('build/telemetry/Vautonomous-Telemetry.html')
+      return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page)
+    }
+    if (process.env.VD_LAB === '1' && !replay && /^\/chase\/\d{1,18}\.jpg$/.test(file)) {
+      // ROS delivers the independent spectator asynchronously. Never substitute a
+      // different exposure if JPEG encoding finishes after the stereo controller.
+      for (let attempt = 0; attempt < 20; attempt++) {
+        try {
+          const image = await readFile('build/gazebo' + file)
+          return res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(image)
+        } catch (err) {
+          if (err.code !== 'ENOENT') throw err
+          await delay(20)
+        }
+      }
+      return res.writeHead(404).end()
+    }
     if (file === '/world.json')
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end(world)
     if (file === '/health')
@@ -63,6 +81,7 @@ const server = createServer(async (req, res) => {
     res.writeHead(404).end()
   }
 })
+const recentFrames = []
 const sockets = new WebSocketServer({
   server,
   path: '/stream',
@@ -74,9 +93,11 @@ const sockets = new WebSocketServer({
 function publish(line) {
   for (const ws of sockets.clients) if (ws.readyState === 1 && ws.bufferedAmount < 256000) ws.send(line)
 }
-sockets.on('connection', (ws) => {
+sockets.on('connection', (ws, req) => {
   ws.send(JSON.stringify({ session: replay ? 'replay' : 'live' }))
-  if (latest) ws.send(latest)
+  if (recentFrames.length && req.url === '/stream?history') {
+    ws.send('{"history":[' + recentFrames.map((f) => f.line).join(',') + ']}')
+  } else if (latest) ws.send(latest)
   if (failure) ws.send(JSON.stringify({ error: failure }))
   ws.on('message', (raw) => {
     const cmd = String(raw)
@@ -104,8 +125,14 @@ function stop() {
 process.on('SIGTERM', stop)
 process.on('SIGINT', stop)
 server.listen(port, '127.0.0.1', async () => {
+  if (process.platform === 'linux') {
+    const stat = await readFile('/proc/self/stat', 'utf8')
+    await writeFile('build/server.start', stat.split(' ')[21])
+  }
   await writeFile('build/server.pid', String(process.pid))
-  console.log('Vautonomous Driving · http://127.0.0.1:' + port)
+  console.log(
+    'Vautonomous Driving · http://127.0.0.1:' + port + (process.env.VD_LAB === '1' ? '/lab' : ''),
+  )
   if (replay) {
     const frames = (await readFile(replayPath, 'utf8')).trim().split('\n')
     if (!frames.length || frames.some((line) => !Number.isInteger(JSON.parse(line).frame)))
@@ -127,6 +154,13 @@ server.listen(port, '127.0.0.1', async () => {
   child.stdin.on('error', () => {})
   createInterface({ input: child.stdout }).on('line', (line) => {
     latest = line
+    if (process.env.VD_LAB === '1') {
+      const { frame } = JSON.parse(line)
+      if (frame === 1) recentFrames.length = 0
+      if (recentFrames.at(-1)?.frame === frame) recentFrames.pop()
+      recentFrames.push({ frame, line })
+      if (recentFrames.length > 3600) recentFrames.shift()
+    }
     publish(line)
     log.write(line + '\n')
   })

@@ -115,3 +115,26 @@ map_panel()
 short_routes()
 native()
 progress()
+
+
+def signal_trial():
+    rows = read('gazebo/highlands_fuel/trace.csv')
+    times = col(rows, 'time')
+    errors = [math.hypot(float(r['x']) - float(r['est_x']),
+                         float(r['y']) - float(r['est_y'])) for r in rows]
+    fig, (speed, error) = plt.subplots(2, 1, sharex=True, figsize=(7.6, 3.05))
+    speed.plot(times, col(rows, 'speed'), color=green, lw=1.7)
+    error.plot(times, errors, color=amber, lw=1.6)
+    for ax, label in [(speed, 'Speed (m/s)'), (error, 'Pose error (m)')]:
+        for start, end, color in [(10,12,'#fff0c3'),(12,24,'#f8dfd6'),(24,34,'#dcf2ee')]:
+            ax.axvspan(start, end, color=color, lw=0)
+        ax.axvline(28.2, color=ink, ls=':', lw=1)
+        ax.set(ylabel=label, xlim=(0,44.9), ylim=(0,None))
+        ax.grid(axis='y', color='#d2e3e0', lw=.45)
+    speed.text(18, 6.6, 'Red', ha='center')
+    speed.text(28.7, 6.6, 'Crossing', ha='left')
+    error.set(xlabel='Simulated time (s)')
+    finish(fig, 'signal-trial')
+
+
+signal_trial()

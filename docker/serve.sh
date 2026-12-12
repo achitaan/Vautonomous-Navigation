@@ -7,6 +7,10 @@ ign gazebo -s --headless-rendering /ws/cedar.sdf &
 simulation=$!
 spectator=()
 if [[ "${VD_SPECTATOR:-0}" == 1 ]]; then
+    if [[ "${VD_LAB:-0}" == 1 ]]; then
+        python3 -Bu /app/ros2/chase.py &
+        observer=$!
+    fi
     spectator+=('/gazebo/spectator/image_raw@sensor_msgs/msg/Image[ignition.msgs.Image')
 fi
 ros2 run ros_gz_bridge parameter_bridge "${spectator[@]}" \
@@ -19,7 +23,7 @@ ros2 run ros_gz_bridge parameter_bridge "${spectator[@]}" \
     '/world/cedar_valley/control@ros_gz_interfaces/srv/ControlWorld' \
     '/world/cedar_valley/set_pose@ros_gz_interfaces/srv/SetEntityPose' &
 bridge=$!
-trap 'kill -TERM "$simulation" "$bridge" "${driver:-}" "${controls:-}" 2>/dev/null || true; wait || true' EXIT
+trap 'kill -TERM "$simulation" "$bridge" "${driver:-}" "${controls:-}" "${observer:-}" 2>/dev/null || true; wait || true' EXIT
 trap 'exit 0' TERM INT
 python3 -Bu /app/ros2/native.py --ros-args -p use_sim_time:=true &
 controls=$!

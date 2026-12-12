@@ -48,4 +48,4 @@ for path in sorted((root/'routes').rglob('summary.csv')):
 for path in sorted((root/'gazebo').glob('*/summary.json')):
     summary=json.loads(path.read_text())
     verify(read(path.with_name('trace.csv')),summary)
-print(f'Verified {len(episodes)} short camera drives, {count} route trials and native farm summaries.')
+print(f'Verified {len(episodes)} short camera drives, {count} route trials and native Gazebo summaries.')

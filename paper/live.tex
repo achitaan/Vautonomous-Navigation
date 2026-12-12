@@ -1,0 +1,34 @@
+\section{Live testing on Cedar Highlands}
+
+A stop at a red light and a successful arrival answer different questions.
+We ran two more closed-loop tests on the 7.09\,km Highlands network,
+using seed 41 and the supervised policy. The same Gazebo instance produced
+the stereo images and measured the vehicle motion. The spectator camera
+and the reference pose were available for inspection. The navigation
+system used the stereo pose estimate.
+
+\paragraph{Console test.}
+We selected Valley Fuel, switched back to Foxglove Farm before moving,
+advanced one frame, and started the autonomous controller. The car
+stopped 0.59\,m from the farm after 11.3 simulated seconds, with a final
+speed of 0.032\,m/s. All 114 exposures produced a valid estimate.
+The horizontal pose RMSE was 0.55\,m. We counted repeated status messages
+at one camera timestamp only once.
+
+\chart{1}{figures/signal-trial.pdf}{Valley Fuel trial. Shading marks the first yellow, red and subsequent green phases for eastbound traffic. The dotted line marks when the rear axle crossed the intersection center. Position error increased even while tracking remained valid.}
+
+\paragraph{Signal and progress test.}
+In a separate 450-frame drive toward Valley Fuel, the controller requested
+a stop at 10.9\,s while the camera saw yellow. It waited at the red light,
+resumed when the camera saw green at 24.0\,s and crossed the intersection
+center at 28.2\,s. It stopped again when the planner reported an occupied
+corridor. The car was moving at 5.53\,m/s when the test ended at 44.9\,s,
+14.66\,m from the goal. We scored a timeout. This budget was shorter than
+the 100\,s CPU trials, so it cannot establish whether the car would have
+eventually arrived.
+
+All 450 estimates were valid, with a horizontal RMSE of 1.90\,m.
+Neither drive registered contact in the sampled collision checks.
+Both experiments are available in the run library under Gazebo.
+The live console starts with \texttt{./sim lab}. The archived signal test
+includes a chase frame for each recorded stereo timestamp.

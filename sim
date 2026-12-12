@@ -38,7 +38,8 @@ controller_running(){
     [[ -s build/server.pid ]] || return 1
     pid=$(cat build/server.pid)
     [[ "$pid" =~ ^[0-9]+$ && -r "/proc/$pid/cmdline" ]] &&
-        [[ "$(readlink "/proc/$pid/cwd")" == "$root" ]] &&
+        { [[ "$(readlink "/proc/$pid/cwd")" == "$root" ]] ||
+          [[ -s build/server.start && "$(cut -d' ' -f22 "/proc/$pid/stat")" == "$(cat build/server.start)" ]]; } &&
         grep -azFxq -e "$web/server.mjs" -e "build/vd_drive" "/proc/$pid/cmdline"
 }
 launch(){
@@ -85,6 +86,7 @@ launch(){
             echo 'Enter start, pause, step, reset, auto, manual, goal N, stop or quit.'
             echo 'Live telemetry is in build/last.jsonl'
             cp build/requested-world.json build/last.jsonl.world
+            cut -d' ' -f22 "/proc/$$/stat" >build/server.start
             echo "$$" >build/server.pid
             exec build/vd_drive --runtime build/live "${model[@]}" "${opts[@]}" >build/last.jsonl
         fi
@@ -145,8 +147,8 @@ case "$action" in
     trial)
         ready
         if controller_running; then echo 'Quit the interactive controller before a trial.' >&2; exit 1; fi
-        cmp -s <(VD_MAP=cedar build/vd_world 41) build/gazebo/active-world.json ||
-            { echo 'Start the default cedar map before scoring the farm trial.' >&2; exit 1; }
+        cmp -s <(build/vd_world 41) build/gazebo/active-world.json ||
+            { echo 'Start a matching seed 41 Gazebo world. Set VD_MAP for a non-default map.' >&2; exit 1; }
         exec python3 -B apps/gazebo_trial.py "$@"
         ;;
     export)
@@ -168,6 +170,21 @@ case "$action" in
         fi
         if command -v docker >/dev/null; then docker/drive.sh stop; fi
         ;;
+    telemetry)
+        python3 -B "$web/telemetry/build.py" ;;
+    lab)
+        ready
+        export VD_LAB=1 VD_SPECTATOR=1 VD_MAP=highlands
+        for opt in "$@"; do
+            if [[ "$opt" == --cpu ]]; then echo './sim lab requires Gazebo. Use ./sim start --cpu for CPU mode.' >&2; exit 2; fi
+        done
+        if [[ "$(docker inspect -f '{{.State.Running}}' vautonomous-cedar 2>/dev/null || true)" == true ]] &&
+           ! docker exec vautonomous-cedar pgrep -f '^python3 -Bu /app/ros2/chase.py' >/dev/null; then
+            echo 'Save the current drive and run ./sim stop before switching to the test console.' >&2
+            exit 2
+        fi
+        python3 -B "$web/telemetry/build.py"
+        launch --web --gazebo "$@" ;;
     paper)
         "$VSLAM_PYTHON" -B paper/figures.py
         cd paper
@@ -177,6 +194,8 @@ case "$action" in
         cat <<'USAGE'
 ./sim setup                      Install local tools, build and train
 ./sim build | train | test       Rebuild, refit the policy, or run the test suite
+./sim lab [--map NAME]           Live Gazebo tests and telemetry on /lab (Highlands)
+./sim telemetry                  Export a self-contained offline results viewer
 ./sim start [options]            Launch native Gazebo and RViz, paused
 ./sim drive [options]            Launch with the car moving
   --manual | --autonomous        Keyboard or learned driving (default)
@@ -190,7 +209,7 @@ case "$action" in
   --width 640                    Lower CPU camera resolution
 ./sim maps | check-map NAME      List maps or test all goals with perfect poses
 ./sim export NAME [dir] [seed]   Generate a standalone Gazebo world with meshes
-./sim trial [--video]            Score the farm drive on an idle Cedar server
+./sim trial [--video] [--destination N] [--frames N]   Score a Gazebo trial
 ./sim replay [file.jsonl]        Loop the recorded telemetry in the dashboard
 ./sim stop                       Stop this checkout's dashboard and Cedar containers
 ./sim evaluate | vision          Synthetic decisions or fixed stereo replay
