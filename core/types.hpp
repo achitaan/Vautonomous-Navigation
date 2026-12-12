@@ -6,7 +6,7 @@
 namespace vd {
 struct Point {double x=0, y=0, z=0;};
 struct Pose {double x=0,y=0,yaw=0,speed=0,z=0,pitch=0;}; // rear axle. m, rad, m/s. +pitch uphill
-struct Road {int a=0,b=0; std::vector<Point> points;}; // centerline two-way, from node a to b, NEITHER lane offset. each lane 3.6m.
+struct Road {int a=0,b=0; std::vector<Point> points; bool oneWay=false;}; // centerline two-way, from node a to b, NEITHER lane offset. each lane 3.6m.
 struct Destination {std::string name; Point point;};
 struct Network {std::vector<Point> nodes; std::vector<Road> roads; std::vector<Destination> destinations;};
 struct Track {int id=0; std::string kind; double x=0,y=0,vx=0,vy=0,radius=1,confidence=1;}; // map frame, kind car, person, barrier
