@@ -1,0 +1,8 @@
+{
+  "domain": "synthetic observations with bicycle dynamics, no camera or SLAM",
+  "held_out_seeds": [3000,3029], "frequency_hz": 10, "timeout_s": 45,
+  "policies": {
+    "expert": {"episodes": 30, "successes": 29, "success_wilson_95": [0.83329609, 0.99409141], "arrivals": 30, "collisions": 1, "rule_violations": 0, "lane_departures": 0, "timeouts": 0, "metres": 2544.55394, "mean_success_seconds": 17.9793103, "maximum_offset_m": 0.107943826, "intervention_frames": 161, "frames": 5379, "interventions": 34, "interventions_per_km": 13.3618704, "expert_agreement": 1, "speed_mae_mps": 0},
+    "learned": {"episodes": 30, "successes": 28, "success_wilson_95": [0.786765416, 0.981522976], "arrivals": 29, "collisions": 1, "rule_violations": 0, "lane_departures": 0, "timeouts": 1, "metres": 2481.68589, "mean_success_seconds": 17.8714286, "maximum_offset_m": 0.109005948, "intervention_frames": 100, "frames": 5618, "interventions": 34, "interventions_per_km": 13.700364, "expert_agreement": 0.92555476, "speed_mae_mps": 0.191915028}
+  }
+}

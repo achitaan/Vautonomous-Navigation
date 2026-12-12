@@ -1,0 +1,7 @@
+{
+  "domain": "synthetic observations with bicycle dynamics",
+  "expert_seeds": [100,169], "dagger_seeds": [200,219],
+  "expert_successes": 70, "dagger_successes": 20,
+  "expert_samples": 13086, "dagger_samples": 3705, "training_samples": 16791, "fit_seeds": [107,108],
+  "label_counts": {"CRUISE": 6614, "FOLLOW": 1645, "YIELD": 749, "STOP": 809, "WAIT": 1431, "ARRIVE": 3088, "CAUTION": 2455}
+}
