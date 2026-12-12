@@ -11,7 +11,7 @@ const seed = 41,
   budget = Number(process.env.VD_FRAMES || 650)
 if (!Number.isInteger(budget) || budget < 1) throw Error('Invalid frame limit')
 const weights = 'build/policy.bin',
-  exe = 'build/vd_drive'
+  exe = process.env.VD_DRIVE_BINARY || 'build/vd_drive'
 const worldData = execFileSync('build/vd_world', [String(seed)])
 const world = JSON.parse(worldData)
 const signals = world.props.filter((p) => p.kind === 'signal')
@@ -211,7 +211,9 @@ await writeFile(
   join(folder, 'artifacts.json'),
   JSON.stringify({ seed, budget, ...initial }, null, 2) + '\n',
 )
-const jobs = Array.from(world.destinations.entries())
+const jobs = Array.from(world.destinations.entries()).filter(([id]) =>
+  process.env.VD_DESTINATION === undefined || id===Number(process.env.VD_DESTINATION))
+if (!jobs.length) throw Error('Unknown VD_DESTINATION')
 const rows = []
 async function worker() {
   while (jobs.length) {

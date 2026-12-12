@@ -47,6 +47,26 @@ void routing() {
     auto p = a.project({15, -2});
     check(std::abs(p.s - 7) < 1e-5 && std::abs(p.offset + 2) < 1e-5, "metric projection");
 }
+// Simulate the false long-range duplicate observed approaching the first
+// light. Stale green evidence must not hide a nearer, fresh phase change.
+void signalAssociation(const std::string &weights) {
+    Network n = {{{0, 1.8}, {50, 1.8}, {120, 1.8}},
+                 {{0, 1, {{0, 1.8}, {50, 1.8}}}, {1, 2, {{50, 1.8}, {120, 1.8}}}},
+                 {}};
+    Driver d(n, weights);
+    d.goal({105, 0});
+    for (int i = 0; i < 90; ++i) {
+        auto o = obs(i * .1, std::min(36.9, .5 * i));
+        o.ego.speed = i >= 74 ? 0. : 5.;
+        o.visible = 30;
+        o.signs = {{i == 0 || i >= 84 ? "green" : "red", i == 0 ? 49.7 : 44.3, -2.8, .95}};
+        auto a = d.step(o);
+        if (i == 83)
+            check(a.speed == 0, "hold near red light");
+        if (i == 89)
+            check(a.speed > 0, "release after noisy initial lamp detection");
+    }
+}
 void safeguards() {
     Driver d(straight(), "");
     check(d.step(obs()).speed == 0, "no destination");
@@ -172,6 +192,7 @@ int main(int argc, char **argv) {
     try {
         routing();
         safeguards();
+        signalAssociation(argc == 2 ? argv[1] : "");
         learning();
         destinations("");
         if (argc == 2)

@@ -155,6 +155,11 @@ struct Driver::State {
             auto p = route.project({sign.x, sign.y}, s - 3, s + horizon);
             if (p.error > 6 || p.offset > 1.1 || p.s < s - 1)
                 continue;
+            // At 40 m the 0.34 m lens spans only four pixels. More distant
+            // range outliers can create a duplicate stale signal at the same
+            // junction. This still leaves 40 m for braking at up to 10 m/s.
+            if (signal(sign.kind) && p.s - s > 40.)
+                continue;
             auto old = std::find_if(controls.begin(), controls.end(), [&](auto &c) {
                 return std::abs(p.s - c.s) < 4 &&
                        (c.kind == sign.kind || (signal(c.kind) && signal(sign.kind)));

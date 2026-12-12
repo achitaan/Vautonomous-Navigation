@@ -1,0 +1,2 @@
+id,destination,seed,frames,sim_s,route_m,travel_m,max_progress_pct,goal_error_m,arrived,collision,signal_crossings,red_crossings,offroad_frames,clean_arrival,valid_ratio,rmse_xy_m,p95_xy_m,max_xy_m,pose_gt_1m_frames,pose_gt_2m_frames,max_route_error_m,route_gt_09m_frames,max_road_center_m,veto_frames,stationary_s,final_reason,wall_s
+1,Valley Fuel,41,500,49.9,179.74468,175.67577,97.89109,4.15906,0,0,1,0,0,0,1,0.96561,1.7388,1.73971,150,0,1.6897,153,3.48969,102,17.9,occupied corridor,74.78
