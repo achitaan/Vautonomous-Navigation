@@ -1,0 +1,260 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[textwidth=6.48in,textheight=9in,headheight=15pt,headsep=17pt,footskip=26pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype,booktabs,amsmath,graphicx,xcolor,fancyhdr,titlesec,caption}
+\definecolor{pine}{HTML}{106F60}
+\definecolor{slate}{HTML}{18343D}
+\definecolor{grey}{HTML}{556B70}
+\usepackage[colorlinks,linkcolor=pine,citecolor=pine,urlcolor=pine,pdftitle={Camera-based driving in Cedar Valley},pdfauthor={Vautonomous Driving}]{hyperref}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\sffamily\small\bfseries\color{pine}VAUTONOMOUS DRIVING}
+\rhead{\sffamily\small\color{grey}Simulation research \quad / \quad December 2026}
+\fancyfoot[L]{\sffamily\small\color{grey}Cedar Valley \quad / \quad Stereo vision and planning}
+\fancyfoot[R]{\sffamily\bfseries\color{pine}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\titleformat{\section}{\sffamily\Large\bfseries\color{slate}}{\color{pine}\thesection}{.64em}{}
+\titleformat{\subsection}{\sffamily\large\bfseries\color{pine}}{}{0pt}{}
+\titleformat{\paragraph}[runin]{\sffamily\bfseries\color{slate}}{}{0pt}{}
+\titlespacing*{\section}{0pt}{2pt}{9pt}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+\titlespacing*{\paragraph}{0pt}{5pt}{6pt}
+\captionsetup{font={sf,small},labelfont={bf,color=pine},skip=5pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt plus 1pt minus 1pt}
+\setlength{\emergencystretch}{1.8em}
+\setlength{\textfloatsep}{10pt}
+\setlength{\intextsep}{9pt}
+\raggedbottom
+\newcommand{\chart}[3]{\begin{center}\includegraphics[width=#1\linewidth]{#2}\captionof{figure}{#3}\end{center}}
+\begin{document}
+{\sffamily\bfseries\color{slate}\fontsize{28}{32}\selectfont
+Camera-based driving in Cedar Valley\par}
+{\sffamily\large\color{pine}From stereo localization to supervised decisions in Gazebo\par}
+\vspace{3pt}
+{\sffamily\small Vautonomous Driving project \hfill Technical report \quad / \quad 12 December 2026}
+\chart{.95}{../docs/cedar.jpg}{The Gazebo farm approach. A separate camera recorded this view. The driver saw only the two forward cameras on the vehicle.}
+\section*{Abstract}
+How far can a vehicle get with a road graph, an initial pose and a pair of
+cameras? We built an open-ended test environment for this question using a
+C++20 controller, an external visual SLAM implementation and an Ackermann
+vehicle in Gazebo. We separate visual tracking, learned decisions and
+physical driving into experiments with different sources of error.
+
+A supervised imitation policy completed 30 of 30 short drives using
+rendered camera inputs in a CPU simulator. In the first five-destination
+test, four trips stalled at one traffic light. The support pole divided the
+visible lamp into two components. Changing the rendering geometry let the
+car cross on green in two development trials. One still missed its arrival
+tolerance. A second five-route test on the configurable map build also produced only one arrival. In Gazebo, four short runs with the same start and goal ended
+0.29--1.31\,m from the target. This contrast motivates testing full trips,
+including failures to make progress, before interpreting a high success
+rate on a single road. All results concern simulated driving.
+\clearpage
+
+\section{A test environment for closed-loop driving}
+An action changes the next camera image. A stop two metres earlier can
+move a lamp behind a tree, and a steering correction can shift every matched
+feature. We therefore ask three questions separately. How well does camera
+tracking work on a prescribed path? Can the learned policy operate on the
+states it visits? What happens when images, dynamics and policy interact?
+
+\subsection{What carries over from public research}
+Waymax exposes a shared simulator state, agent interfaces and evaluation
+metrics for closed-loop experiments on road scenes~\cite{waymax}. Waymo's
+public simulation-agent specifications separate object trajectories from
+their evaluation~\cite{waymospec}. We adopt that separation and generate our
+own geometry, images and agent motion. We make no assumptions about a
+commercial vehicle's internal controller. The KITTI benchmark established
+the importance of stereo motion evaluation over meaningful trajectory
+lengths~\cite{kitti}. Our short-route errors are measured in a known map frame
+and cannot be read as KITTI benchmark scores.
+
+\chart{1}{figures/maps.pdf}{Road centerlines for the three map files. Orange dots mark destinations and teal triangles mark starts. Panels use different scales. Lengths count each road once regardless of direction.}
+\subsection{One map, two simulation backends}
+A map specifies road nodes, bends, directed links, destinations, spawn pose,
+traffic circuits, parked vehicles and roadside controls. The C++ loader samples
+the roads, adds procedural scenery from a fixed seed and emits a shared world
+description. High-resolution meshes, textures, collision surfaces and stereo
+sensors are generated locally for Gazebo Fortress. The native viewer follows
+the car, while RViz shows the estimated pose, waypoints, route and observations.
+
+A separate CPU renderer approximates the ground locally and renders
+material-coded objects from calibrated pinhole views. It supports repeatable
+camera tests with less computational cost. The renderers differ in texture,
+occlusion and dynamics. They share route geometry and decision code.
+\clearpage
+
+\section{From images to wheel commands}
+\subsection{An explicit observation boundary}
+The camera worker imports the pinned Visual-SLAM source~\cite{slam} through
+a private socket. It receives an ordered sequence of rectified images and
+calibration. The initial rear-axle pose registers the first camera frame to
+the road map. Let $T_{AB}$ transform coordinates from frame $B$ into $A$,
+$B_t$ be the body frame, $C_t$ the left camera and $M$ the map. With a fixed
+camera mount, the pose used by the planner is
+\[
+ \widehat{T}_{MB_t}
+ = T_{MB_0} T_{BC}\,\widehat{T}_{C_0C_t}\,T_{BC}^{-1}.
+\]
+The left camera sits 2.5\,m ahead, 0.20\,m left and 1.25\,m above the
+rear-axle origin. For focal length $f$ in pixels, baseline $b$ in metres and
+positive disparity $d$, the nominal depth is $fb/d$. Low disparity magnifies
+depth errors. We discard invalid measurements and exclude moving object
+silhouettes from static obstacle fusion.
+
+The car retains a 60\,m square rolling grid with 0.10\,m cells. Unrefreshed
+occupancy expires after four seconds. The planner also caches recent hits
+and object observations for 0.6\,s. Color components, shape tests and printed
+digits classify the map's signs and actors. The CPU mode adds three small
+side and rear views for association. Gazebo uses forward stereo. The
+simulation's exact vehicle pose and actor list drive rendering, traffic
+interaction, display and scoring. The decision API accepts only observations,
+the road graph and the selected destination.
+
+\subsection{Planning, imitation and supervision}
+We construct directed right-hand lanes, penalize a mismatch between the
+initial lane and the estimated heading, and use Dijkstra search with a
+partial first and last lane. Cubic connectors join lanes. The local planner
+scores offsets of $0$, $\pm0.35$ and $\pm0.60$\,m, subject to curvature,
+junction and traffic constraints. Constant-velocity projections sample the
+next five seconds every 0.25\,s. A complete blockage can trigger rerouting.
+The planner cannot authorize a pass in the opposing lane.
+
+A learned forest proposes a maneuver and speed. A supervisor caps speed for
+clearance, visibility, controls and curvature. Tracking loss requests a stop.
+A pure-pursuit law~\cite{pursuit} points the rear axle toward a target at
+distance $L_d$ and relative angle $\alpha$. For wheelbase $L=2.4$\,m,
+$\delta=\arctan(2L\sin\alpha/L_d)$, with a 0.6\,m distance floor, a
+0.52\,rad steering bound and a 1\,rad/s command slew limit. At a stop
+sign the target dwell is 1.5\,s. These rules provide no guarantee when a
+hazard is missed or misclassified.
+\clearpage
+\input{../integrations/visual_slam/experiments.tex}
+\clearpage
+\input{../learning/experiments.tex}
+\clearpage
+\section{Short drives with camera feedback}
+The fixed replay isolates visual estimation. The policy test isolates
+decisions. We next let each action determine the following stereo pair.
+A CPU camera rig and bicycle model drove the 65\,m farm route from rest.
+Thirty evaluation seeds (8000--8029) varied scenery and traffic within
+one road layout. The initial site, goal and trained weights stayed fixed.
+We allowed 240 frames per drive. Success required an arrival declaration,
+speed under 0.05\,m/s, a true endpoint within 1.5\,m and no detected contact.
+
+\chart{1}{figures/stereo.pdf}{Left, each thin curve gives the pose error for one short drive at full resolution. Right, each line connects the same seed at two resolutions. Only five seeds received this paired comparison.}
+All thirty runs met the criterion (95\% Wilson interval 88.6--100\% if
+episodes are treated as independent). Their mean final distance was
+0.454\,m, maximum 0.781\,m, and mean simulated duration 11.23\,s. The
+mean of the per-episode horizontal RMSEs was 0.220\,m. The mean runtime
+per exposure, averaged equally across episodes, was 132\,ms with parallel
+jobs on a shared machine.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Profile on seeds 8000--8004 & Passed & RMSE (m) & Final (m) & Override frames \\
+\midrule
+Imitation, full rig & 5/5 & 0.204 & 0.487 & 12.4\\
+Rules-based expert & 5/5 & 0.199 & 0.375 & 4.2\\
+Single-exposure grid & 5/5 & 0.204 & 0.487 & 12.4\\
+Current tracks only & 5/5 & 0.204 & 0.487 & 12.4\\
+Imitation, 640 px & 5/5 & 0.491 & 0.700 & 10.8\\
+\bottomrule
+\end{tabular}
+\captionof{table}{Means per drive on the paired subset. The single-exposure variant retains tracking and the planner's short cache. The forecast variant retains the same learned weights.}
+\end{center}
+The grid and forecast variants produced equal aggregate scores here. The
+route ends before the first signal and does not force a crossing conflict.
+The pedestrian failures in the synthetic suite show why this short
+comparison has little power to assess forecasting. Lower-resolution drives
+had larger average pose error. Their timings were confounded by shared
+CPU load.
+\clearpage
+\input{routes.tex}
+\chart{.98}{figures/progress.pdf}{Valley Fuel progress. Both runs brake for red. Only the trial with a visible lamp resumes after the first green at 24\,s. The shaded interval marks the first red phase on this approach.}
+The simulator's own visuals are therefore part of the experiment. Checking
+an isolated classification fixture was insufficient. A regression test now
+uses the measured oblique viewpoint at the stopping line, with both red
+and green timing.
+\clearpage
+\section{Physical simulation and native controls}
+Gazebo Fortress integrates a four-wheel vehicle with front steering joints,
+a 2.4\,m wheelbase and a 1.56\,m track. For each command the bridge requests
+50 physics steps of 2\,ms, pairs the two RGB exposures by timestamp, and
+returns them to the C++ runtime. The simulated clock advances in 100\,ms
+increments. A renderer or estimator delay thus slows wall-clock execution.
+A real road user would keep moving during an inference delay.
+
+ROS 2 Humble carries camera calibration, images, commands, transforms and
+visualization outputs. RViz displays the road graph, selected destinations,
+estimated pose, planned motion and rolling obstacle map. A goal click
+chooses the closest named destination in map coordinates. Physics can remain
+paused while the user changes the route, switches modes or requests one
+step. An optional third camera records the drive without entering estimation.
+
+\chart{1}{figures/gazebo.pdf}{Three physical-simulator runs approaching the same farm. Later runs used the detailed scene with textured pavement, utility lines, driveways and revised vehicle meshes. Pose errors vary even with the same map seed.}
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Gazebo run & Valid & XY RMSE (m) & Miss (m) & Final m/s & Mean ms \\
+\midrule
+Initial scene &114/114 & 0.346 & 0.289 & 0.044 & 572\\
+Detailed A &114/114 & 0.571 & 0.608 & 0.025 & 521\\
+Detailed B &113/113 & 0.335 & 0.437 & 0.013 & 730\\
+\bottomrule
+\end{tabular}
+\captionof{table}{Farm approach with the supervised policy. Mean time covers the full step, including rendering, stereo transport and previews, on shared software rendering. Detailed B corresponds to the distributed video.}
+\end{center}
+All three valley runs stopped within tolerance with no recorded contact.
+In a separate Highlands drive after the signal range change, the same goal
+was reached with 1.31\,m error, 1.02\,m pose RMSE and 115 valid stereo
+pairs. The independent circuit passed a six-frame Gazebo startup check
+and a 72\,m CPU camera drive ending 0.245\,m from the goal. The identical farm task, modest sample count,
+changing rendering load and limited collision scoring preclude reliability
+claims about longer trips, pedestrian interactions or dense traffic.
+\clearpage
+\input{release.tex}
+\clearpage
+\section{Replication and sources}
+\paragraph{Rebuilding.}
+The repository records the external estimator revision, Python lockfile
+location and container image digests. Run \texttt{./sim setup} and
+\texttt{./sim test} at the project root. For the synthetic experiments use
+\texttt{./sim evaluate}. The pre-repair source is tagged
+\texttt{experiments-v1}. Its \texttt{learning/README.md} and
+\texttt{integrations/visual\_slam/README.md} give the training and replay
+protocols. Run its \texttt{apps/benchmark.mjs} and \texttt{apps/routes.mjs}
+with a separate output directory to reproduce the short and stress trials.
+Current results and pre-repair traces live in distinct subdirectories.
+
+\paragraph{Measurement files.}
+Each experiment records a CSV trajectory or episode table. The route
+experiments also hash the binary, world, Python worker and model.
+\texttt{./sim paper} rebuilds the figures from archived measurements and
+the map files. The code uses a small supervised ensemble related to random
+forests~\cite{forest} and a single aggregation round inspired by
+DAgger~\cite{dagger}. The trajectory and contact checks score discrete
+samples. Direct comparison requires matching the renderer, weights, map
+seed, timeout and arrival criterion.
+
+\begingroup
+\small
+\renewcommand{\refname}{References}
+\begin{thebibliography}{9}
+\setlength{\itemsep}{3pt}
+\bibitem{waymax} C. Gulino et al. \emph{Waymax. An accelerated, data-driven simulator for large-scale autonomous driving research.} NeurIPS Datasets and Benchmarks, 2023. \href{https://github.com/waymo-research/waymax}{Source and documentation}.
+\bibitem{waymospec} Waymo. \emph{Waymo Open Dataset. Simulation agents metrics protocol.}
+\href{https://github.com/waymo-research/waymo-open-dataset/blob/master/src/waymo_open_dataset/protos/sim_agents_metrics.proto}{Public protocol definition}.
+\bibitem{kitti} A. Geiger, P. Lenz and R. Urtasun. \emph{Are we ready for autonomous driving? The KITTI vision benchmark suite.} CVPR, 2012.
+\bibitem{slam} achitaan. \emph{Visual-SLAM. Shared stereo estimator.}
+\href{https://github.com/achitaan/Visual-SLAM/tree/cc9f867680251ceaef0c23be77bff5445381139b}{Revision cc9f867}, accessed December 2026.
+\bibitem{pursuit} R. C. Coulter. \emph{Implementation of the pure pursuit path tracking algorithm.} CMU-RI-TR-92-01, Carnegie Mellon University, 1992.
+\bibitem{forest} L. Breiman. \emph{Random forests.} Machine Learning 45, 5--32, 2001.
+\bibitem{dagger} S. Ross, G. Gordon and D. Bagnell. \emph{A reduction of imitation learning and structured prediction to no-regret online learning.} AISTATS, 2011.
+\end{thebibliography}
+\endgroup
+\end{document}

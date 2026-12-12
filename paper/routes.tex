@@ -1,0 +1,38 @@
+\section{Camera-based navigation to five destinations}
+\label{sec:routes}
+
+We ran the frozen imitation driver once per destination with traffic,
+seed 41 and a limit of 650 frames (64.9\,s). Arrival required a declared
+stop below 0.05\,m/s within 1.5\,m of the goal and no collision.
+Progress is the furthest projection of the true rear axle onto the
+initial route. XY RMSE compares camera localization with the simulator
+each frame. The driver received no live simulator pose.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+Destination & Route (m) & Progress & XY RMSE (m) & Miss (m) & Outcome \\
+\midrule
+Foxglove Farm & 65.0 & 99.6\% & 0.14 & 0.26 & Arrived \\
+Valley Fuel & 179.7 & 48.3\% & 0.54 & 92.26 & Timed out \\
+Alder Village & 220.3 & 39.1\% & 0.38 & 108.34 & Timed out \\
+Lake Haven & 529.1 & 16.3\% & 0.38 & 97.90 & Timed out \\
+North Lookout & 342.1 & 25.2\% & 0.38 & 183.27 & Timed out \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+On all four longer routes, the car waited over 50\,s at the same signal. The rendered support divided a lamp into two narrow regions
+that the detector rejected. The car never crossed a signal in these runs,
+so they could not establish red-light compliance.
+
+\paragraph{Development checks.}
+Ending the pole at the housing restored lamp visibility. With unchanged
+weights, both retested routes crossed on green. Valley Fuel passed in
+40.3\,s with 1.11\,m final error. Alder Village stopped 1.65\,m from
+the goal. Its rear axle exceeded 3.65\,m from the nearest road centerline
+for three frames at the roundabout exit. Neither run recorded a collision.
+Shortening right-turn connectors reduced the departure to one frame,
+and extending their tangent arms eliminated it. Both changes increased
+the final miss, to 1.96\,m and 1.71\,m respectively.

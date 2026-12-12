@@ -1,0 +1,6 @@
+id,destination,seed,frames,sim_s,route_m,travel_m,max_progress_pct,goal_error_m,arrived,collision,signal_crossings,red_crossings,offroad_frames,clean_arrival,valid_ratio,rmse_xy_m,p95_xy_m,max_xy_m,pose_gt_1m_frames,pose_gt_2m_frames,max_route_error_m,route_gt_09m_frames,max_road_center_m,veto_frames,stationary_s,final_reason,wall_s
+0,Foxglove Farm,41,114,11.3,65,64.81673,99.71646,0.20771,1,0,0,0,0,1,1,0.1702,0.27138,0.3,0,0,0.1298,0,1.8174,12,0.2,at destination,21.795
+1,Valley Fuel,41,1000,99.9,179.74468,86.24817,47.98078,92.86982,0,0,0,0,0,0,1,0.47762,0.49875,0.50357,0,0,0.3743,0,2.1743,0,86.2,imitation,374.641
+2,Alder Village,41,1000,99.9,220.28184,194.20414,88.91373,24.49012,0,0,1,0,16,0,1,1.49976,1.97268,1.97325,585,0,1.4912,601,4.47515,22,61.3,imitation,311.808
+3,Lake Haven,41,1000,99.9,529.05057,205.08152,38.58884,85.3667,0,0,1,0,499,0,1,1.74934,2.35728,2.35728,586,513,2.30331,601,5.1208,35,57.1,imitation,306.641
+4,North Lookout,41,1000,99.9,342.14494,205.08152,59.669,90.95328,0,0,1,0,499,0,1,1.74934,2.35728,2.35728,586,513,2.30331,601,5.1208,35,57.1,imitation,197.476

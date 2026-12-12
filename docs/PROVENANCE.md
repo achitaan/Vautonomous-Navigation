@@ -11,3 +11,20 @@ on that branch. Neither building nor running main requires that checkout.
 
 Visual-SLAM is an external dependency. Its original source and weights are
 not redistributed. The tested revision is cc9f867680251ceaef0c23be77bff5445381139b.
+
+## Restore the independent history
+
+From a directory without an existing checkout, use the bundle from this delivery.
+
+```sh
+git clone --branch main Vautonomous-Driving.bundle Vautonomous-Driving
+cd Vautonomous-Driving
+git branch archive/robotics-navigation origin/archive/robotics-navigation
+git rev-list --count archive/robotics-navigation
+git log --oneline main
+```
+
+The expected archive count is 86. The histories share no ancestor. The
+`experiments-v1` tag records the baseline benchmark sources and
+`map-trials` records the configurable map version before the additional
+traffic-signal association test. The source ZIP contains only main.

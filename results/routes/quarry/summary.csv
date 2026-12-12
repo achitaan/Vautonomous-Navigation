@@ -1,0 +1,2 @@
+id,destination,seed,frames,sim_s,route_m,travel_m,max_progress_pct,goal_error_m,arrived,collision,signal_crossings,red_crossings,offroad_frames,clean_arrival,valid_ratio,rmse_xy_m,p95_xy_m,max_xy_m,pose_gt_1m_frames,pose_gt_2m_frames,max_route_error_m,route_gt_09m_frames,max_road_center_m,veto_frames,stationary_s,final_reason,wall_s
+0,Brake Pad,41,122,12.1,72,71.75574,99.65972,0.245,1,0,0,0,0,1,1,0.20703,0.36948,0.40797,0,0,0.0674,0,1.8674,14,0.2,at destination,12.014

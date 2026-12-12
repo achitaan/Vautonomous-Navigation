@@ -1,0 +1,92 @@
+# Vautonomous Driving
+
+A stereo-vision car simulator for **Gazebo Fortress, ROS 2 Humble and RViz**. Pick a destination in RViz, watch the car in Gazebo and inspect what it sees as it drives. Maps, traffic, vehicle dynamics, perception, policy training, routing and driving decisions live in this independent project. Visual-SLAM remains a separate, read-only dependency.
+
+![A recorded Gazebo frame on the Cedar Valley farm road](docs/cedar.jpg)
+
+## Drive in the prepared cloud environment
+
+Open the shared Linux desktop first. From the Docker-enabled shell run
+
+```bash
+cd /workspace/Vautonomous-Driving
+./sim start --map highlands
+```
+
+If the controller is already running, use its open windows. Otherwise leave the command running. If prompted for the display, paste the single command it shows into a terminal on the desktop. In this cloud the Docker and desktop shells can be separate.
+
+1. Use **2D Goal Pose** in RViz. Click and drag near a named destination. The route snaps to that stop. The default is Foxglove Farm, a 65 m introduction.
+2. In Gazebo press **Space** to drive. Use **N** for a single step, **X** for emergency braking, **R** to reset and **M** for manual control. In manual mode use **W/S** for forward and reverse, **A/D** to steer, **Q/E** to turn while driving forward. Release to brake. RViz also has clickable controls with its Interact tool.
+3. Inspect estimated pose, landmarks, occupancy, global route and local plan in RViz. In the launcher terminal, commands include `start`, `pause`, `step`, `goal 1`, `auto`, `manual`, `reset`, `stop` and `quit`. Terminal goals are zero-based. Quit disconnects the car. `./sim stop` also closes the simulator.
+
+The car waits for each stereo exposure. Time advances by 0.1 s per step. Software rendering on the cloud CPU took roughly 0.5–0.7 s per step on our native farm runs. Use the CPU renderer for faster iteration. See [native launch, keys and ROS topics](docker/README.md).
+
+## Maps
+
+![Road graphs for the three maps](docs/maps.png)
+
+| Launch name | Terrain | Road centerline | Goals | Useful tests |
+| --- | --- | --- | --- | --- |
+| `highlands` | 900 × 680 m | 7.09 km | 10 | Outer circuit, 973 m trip, long straights |
+| `cedar` | 380 × 340 m | 1.23 km | 5 | Farm, traffic lights, roundabout, grades |
+| `circuit` | 370 × 310 m | 0.98 km | 3 | Independent spawn, braking and repeated laps |
+
+The compact valley is the command-line default for reproducibility. Stop the running simulator before changing maps. A new map is a text file in [maps/](maps/README.md). No engine rebuild is needed to change the layout.
+
+```bash
+./sim maps
+./sim check-map highlands
+./sim stop
+./sim start --map circuit --destination 1
+./sim export highlands
+```
+
+An export contains the Gazebo SDF, generated meshes, active world JSON and signal coordinates. Regenerate in the intended directory if moving it, as exported mesh references are absolute. The full launcher supplies interactive control and traffic.
+
+## Install in another Linux workspace
+
+Use a C++20 compiler, CMake 3.20+, Make, Python 3.12 with venv and pip, Node 22.12+ with npm, and a working Docker installation. The pinned ROS images target Linux amd64. Native graphics use a local X11 display with xauth and xdpyinfo. Headless camera tests do not require X11. LaTeX with latexmk and Matplotlib rebuild the paper. FFmpeg is only needed for the optional recording.
+
+Restore this project's main branch and provide the sibling [Visual-SLAM](https://github.com/achitaan/Visual-SLAM) checkout at revision `cc9f867680251ceaef0c23be77bff5445381139b`. Set `VSLAM_ROOT` for another location. The adapter uses its existing .venv or a separately specified `VSLAM_PYTHON`. If needed the setup creates a local environment under build/ using the external lockfile. It never edits estimator source.
+
+```bash
+./sim setup
+./sim test
+./docker/drive.sh pull
+./sim start --map highlands
+```
+
+Setup builds C++ and the optional dashboard and fits the policy. A missing CMake executable is installed inside build/. Use `./sim build` after edits, `./sim train` to refit and `./sim help` for flags. Set `VD_JOBS=2` to limit compilation parallelism. To restore the archive branch from the supplied Git bundle, see [provenance](docs/PROVENANCE.md).
+
+## Alternative workflows
+
+Run one driver at a time. The dashboard binds to loopback on port 3000 unless PORT is set. It offers Chase, Cockpit, Orbit, Aerial and Model views, the decision log and stereo images. Its 3D observer and actor positions are for display. The Model view shows the estimated car and camera-derived observations.
+
+| Command | Effect |
+| --- | --- |
+| `./sim start --map cedar --web` | Run native Gazebo, RViz and the optional dashboard |
+| `./sim drive --gazebo --destination 0` | Run headless Gazebo with automatic driving |
+| `./sim start --cpu --map highlands` | Run the browser with the independent CPU renderer, without Docker |
+| `./sim drive --cpu --expert --empty` | Use the deterministic expert without other road users |
+| `./sim start --cpu --closure --destination 1` | Add barriers to the eastern road |
+| `./sim replay` | Play back the previous drive from build/last.jsonl with its matching world file |
+| `./sim evaluate` | Compare learned and expert decisions with synthetic observations |
+| `./sim vision` | Run fixed stereo sequences, traffic and a blank-frame test |
+| `./sim benchmark` | Run 30 short camera drives and 20 paired comparisons |
+| `VD_FRAMES=1000 ./sim routes` | Stress-test all five Cedar destinations with real estimator feedback |
+| `./sim paper` | Regenerate the figures and 10-page [technical report](paper/Vautonomous-Driving.pdf) |
+
+For the optional Chromium integration test, launch `./sim start --cpu --map highlands` and run `python3 tests/web.py` from a separate terminal with Python Playwright installed. It takes over the test car. Replays use the recorded states and route. Image previews are live only.
+
+## How it works
+
+- A native C++20 program owns the episode clock. The map, one starting pose and camera observations are the navigation inputs. No lidar stream, live simulation pose, NPC list or signal schedule goes to the driving policy.
+- [Stereo perception](integrations/visual_slam/README.md) calls the existing Python SharedSlam via a socket and transforms camera motion to the rear axle. C++ associates signs and road users, maintains a 60 m rolling grid and projects tracked motion for five seconds. The CPU backend provides three supplemental side and rear views. The native driver uses forward stereo.
+- [Route planning](core/driving/route.cpp) searches directed right-hand lanes and joins them with cubic curves. A local planner checks in-lane offsets and can exclude a blocked link. A rules-based expert supplies labels for a 13-tree [imitation policy](learning/README.md). The controller combines the maneuver and requested speed with supervisory constraints and pure-pursuit steering. Learning is offline. No online reinforcement learning is claimed.
+- A separate scorer uses simulation state to measure contacts, position error and progress. Sampled overlaps cover traffic and barriers. Scenery meshes, every legal right-of-way interaction and continuous collision time are outside that score.
+
+## Evidence and limits
+
+All 18 map-goal checks passed with accurate poses. The initial 30/30 camera benchmark covers one short approach. Four native farm drives finished within 1.31 m of the goal across Cedar Valley and Highlands. The independent Quarry camera drive stopped within 0.25 m of Brake Pad. Longer camera trips exposed localization drift, stalled decisions and lane departures. A lamp housing fix and a range gate address two specific causes of stalled signals. Read the [paper](paper/Vautonomous-Driving.pdf) and [route traces](results/routes/README.md) for measured failures, timeouts and development runs. This is a simulation research project. Do not connect its commands to real vehicles.
+
+Run `python3 tests/evidence.py` to recompute frame counts, trajectory errors, contacts and completion checks from the archived CSV traces. For current Gazebo trial recording instructions, see [native experiment notes](results/gazebo/README.md).

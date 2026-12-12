@@ -1,0 +1,9 @@
+{
+  "seed": 41,
+  "budget": 1000,
+  "executable_sha256": "a701ac8fb596fd1261141192e29c9daf92082fb4f13587a50ff1ed4662340a0c",
+  "weights_sha256": "3b6a8e7cbef3a517324c069edc54a803f9021b6514c5921a213addc5127887b7",
+  "world_sha256": "16ee5fe8bc0629a4be7a02c9f5172f30ea52e395dc21b0f5cec6ae1b8be44cec",
+  "worker_sha256": "1fff7ee09fd5496185f8f771892b70918890042f0bb1ca6911f5116df16a21da",
+  "stereo_sha256": "bfc355a13eb27563928af54993e69ddae06a279c87e9169d05e4c8ddfdc79a51"
+}

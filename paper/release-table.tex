@@ -1,0 +1,25 @@
+The configurable map build changed the camera renderer's road atlas. We
+repeated the five Cedar trips with a longer 1,000-frame budget (99.9\,s).
+Just one passed. A departure frame means the rear axle was over 3.65\,m
+from every centerline. Lake Haven and North Lookout shared an approach and
+stalled at the same location. No sampled contact occurred.
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Destination & Progress & XY RMSE (m) & Departure frames & Outcome\\
+\midrule
+Foxglove Farm & 99.7\% & 0.17 & 0 & Arrived\\
+Valley Fuel & 48.0\% & 0.48 & 0 & Timed out\\
+Alder Village & 88.9\% & 1.50 & 16 & Timed out\\
+Lake Haven & 38.6\% & 1.75 & 499 & Timed out\\
+North Lookout & 59.7\% & 1.75 & 499 & Timed out\\
+\bottomrule
+\end{tabular}
+\end{center}
+On Valley Fuel an early range outlier created a second stale lamp in
+memory. The final controller ignores signal projections beyond 40\,m,
+where the nominal diameter is about four pixels. A 500-frame retest
+crossed on green, then stopped 4.16\,m short with an occupied-path
+override. We count this as a failure. We did not repeat every trip
+after this last change.

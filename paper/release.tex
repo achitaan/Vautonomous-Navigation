@@ -1,0 +1,33 @@
+\section{Map transfer, failure analysis and limitations}
+\subsection{Changing the road graph}
+The regional map expands the valley to $900\times680$\,m with 51 road
+segments, ten destinations and 7.09\,km of centerline. An independent
+circuit changes the starting point and omits the village, pond and signal
+layout. We drove every goal with the learned controller, supplying exact
+poses and clear observations to isolate route construction and steering.
+All 18 map--goal pairs reached their declared stop with less than 0.63\,m
+endpoint error and less than 0.28\,m peak path deviation. Five Highlands
+goals reuse the original approaches. The longest trip in this check was
+973\,m to Stone Ridge. Passing these geometry checks does not establish
+long-distance visual localization.
+
+\subsection{Longer visual trips}
+\input{release-table.tex}
+\subsection{What limits the result}
+The vehicle starts with a calibrated pose and a surveyed road graph.
+There is no global recovery after a large pose error. Feature associations
+and sign classification depend on simulated textures and colors. The
+constant-velocity model cannot infer an intention to turn or yield. The
+speed supervisor can curb an unsafe proposal only when its inputs expose
+the hazard. It can also wait indefinitely if there is no reliable evidence
+that a light has turned green.
+
+The contact score uses sampled overlap with actors and barriers. It does
+not cover every roadside mesh, continuous motion between frames or legal
+right of way. Headless visual trials and native Gazebo runs have different
+vehicle dynamics and camera configurations. Software-rendering throughput
+is below real time on this host. More useful next experiments include
+junction-specific tracking tests, recovery from stale controls, varying
+camera appearance across maps, and route-level tests on unseen layouts.
+The current results support a development simulator and a set of falsifiable
+regression checks. They do not support operation of a physical vehicle.
