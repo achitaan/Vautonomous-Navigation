@@ -1,0 +1,2 @@
+id,destination,seed,frames,sim_s,route_m,travel_m,max_progress_pct,goal_error_m,arrived,collision,signal_crossings,red_crossings,offroad_frames,clean_arrival,valid_ratio,rmse_xy_m,p95_xy_m,max_xy_m,pose_gt_1m_frames,pose_gt_2m_frames,max_route_error_m,route_gt_09m_frames,max_road_center_m,veto_frames,stationary_s,final_reason,wall_s
+2,Alder Village,41,523,52.2,220.50921,220.55778,100,1.7071,0,0,1,0,0,0,1,0.58638,1.31237,1.57197,40,0,1.41422,36,3.62933,40,10.4,at destination,80.966

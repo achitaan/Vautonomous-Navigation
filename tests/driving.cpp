@@ -2,8 +2,8 @@
 #include "core/driving/route.hpp"
 #include "simulation/world.hpp"
 #include <algorithm>
-#include <cmath>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -12,132 +12,174 @@
 using namespace vd;
 using namespace vd::driving;
 namespace {
-void check(bool ok,const char* msg){if(!ok) throw std::runtime_error(msg);}
-Network straight(){
-    return {{{0,1.8},{80,1.8}},{{0,1,{{0,1.8},{80,1.8}}}},{}};
+void check(bool ok, const char *msg) {
+    if (!ok)
+        throw std::runtime_error(msg);
 }
-Observation obs(double time=0,double x=0) {
-    return {time,{x,0},true,.99,{}, {}, {},35};
+Network straight() {
+    return {{{0, 1.8}, {80, 1.8}}, {{0, 1, {{0, 1.8}, {80, 1.8}}}}, {}};
+}
+Observation obs(double time = 0, double x = 0) {
+    return {time, {x, 0}, true, .99, {}, {}, {}, 35};
 }
 void routing() {
-    Network n=straight();
-    auto a=plan(n,{8,0},{60,0});
-    check(std::abs(a.length()-52.)<1e-4,"partial direct route");
-    check(std::abs(a.at(23).y)<1e-4,"right lane");
-    auto b=plan(n,{74,3.6,std::numbers::pi},{42,3.6});
-    check(std::abs(b.length()-32.)<1e-4,"opposite lane");
-    n.roads.front().oneWay=true;
-    check(plan(n,{74,3.6,std::numbers::pi},{42,3.6}).points.empty(),"one way honored");
-    check(plan({}, {}, {}).points.empty(),"empty network");
+    Network n = straight();
+    auto a = plan(n, {8, 0}, {60, 0});
+    check(std::abs(a.length() - 52.) < 1e-4, "partial direct route");
+    check(std::abs(a.at(23).y) < 1e-4, "right lane");
+    auto b = plan(n, {74, 3.6, std::numbers::pi}, {42, 3.6});
+    check(std::abs(b.length() - 32.) < 1e-4, "opposite lane");
+    n.roads.front().oneWay = true;
+    check(plan(n, {74, 3.6, std::numbers::pi}, {42, 3.6}).points.empty(), "one way honored");
+    check(plan({}, {}, {}).points.empty(), "empty network");
     Network grid;
-    grid.nodes={{0,1.8},{20,1.8},{50,1.8},{75,1.8},{20,32},{50,32}};
-    for(auto [u,v]:std::vector<std::pair<int,int>>{{0,1},{1,2},{2,3},{1,4},{4,5},{5,2}})
-        grid.roads.push_back({u,v,{grid.nodes[u],grid.nodes[v]}});
-    Driver driver(grid,"");
-    driver.goal({68,0});
-    auto image=obs();
-    image.tracks={{5,"barrier",37,0,0,0,1.,.9}};
-    auto direct=driver.step(image);
-    image.time=.1;
-    auto detour=driver.step(image);
-    check(detour.path.size()>direct.path.size()+50,"blocked downstream link detour");
-    auto p=a.project({15,-2});
-    check(std::abs(p.s-7)<1e-5&&std::abs(p.offset+2)<1e-5,"metric projection");
+    grid.nodes = {{0, 1.8}, {20, 1.8}, {50, 1.8}, {75, 1.8}, {20, 32}, {50, 32}};
+    for (auto [u, v] : std::vector<std::pair<int, int>>{{0, 1}, {1, 2}, {2, 3}, {1, 4}, {4, 5}, {5, 2}})
+        grid.roads.push_back({u, v, {grid.nodes[u], grid.nodes[v]}});
+    Driver driver(grid, "");
+    driver.goal({68, 0});
+    auto image = obs();
+    image.tracks = {{5, "barrier", 37, 0, 0, 0, 1., .9}};
+    auto direct = driver.step(image);
+    image.time = .1;
+    auto detour = driver.step(image);
+    check(detour.path.size() > direct.path.size() + 50, "blocked downstream link detour");
+    auto p = a.project({15, -2});
+    check(std::abs(p.s - 7) < 1e-5 && std::abs(p.offset + 2) < 1e-5, "metric projection");
 }
 void safeguards() {
-    Driver d(straight(),"");
-    check(d.step(obs()).speed==0,"no destination");
-    d.goal({75,0});
-    check(d.step(obs()).speed>0,"fresh observation");
-    check(d.step(obs()).intervention,"duplicate stamp");
-    auto o=obs(.1);o.valid=false;
-    check(d.step(o).speed==0,"lost pose");
-    check(d.step(obs(1.)).intervention,"stale camera");
-    o=obs(1.1);o.visible=0;
-    check(d.step(o).speed==0,"unknown depth");
-    o=obs(1.2);
-    o.occupied={{3.8,0},{3.83,0}};
-    check(d.step(o).speed==0&&d.occupied().size()==1,"blocking stereo observation");
-    for(int i=13;i<23;++i) d.step(obs(i*.1));
-    check(d.occupied().empty(),"old observations expire");
-    o=obs(2.3);o.tracks={{1,"person",5.3,2.9,0,-1.2,.4,.9}};
-    check(d.step(o).speed==0,"anticipate pedestrian");
-    d.reset();d.goal({75,0});
-    o=obs();o.signs={{"red",7.8,-2.8,.95}};
-    check(d.step(o).speed==0,"red light");
-    check(d.step(obs(.1)).speed==0,"remember red through occlusion");
-    o.time=.2;o.signs[0].kind="green";
-    check(d.step(o).speed>0,"green release");
-    d.reset();d.goal({75,0});
-    o=obs();o.signs={{"stop",4.,-2.8,.95}};
-    check(d.step(o).speed==0,"stop line");
-    for(int i=1;i<=13;++i)check(d.step(obs(i*.1)).speed==0,"full dwell");
-    check(d.step(obs(1.5)).speed>0,"release after stop");
-    d.reset();d.goal({75,0});
-    o=obs();o.occupied={{15,-.85}};
-    auto around=d.step(o);
-    check(around.steer>0&&around.speed>0,"in-lane clearance path");
-    for(auto p:around.plan) check(std::abs(p.y)<=.61,"do not pass across centreline");
-    d.reset();d.goal({75,0});
-    o=obs();o.tracks={{3,"barrier",4.,0,0,0,1.,.99}};
-    check(d.step(o).speed==0,"no illegal passing through a full obstruction");
-    d.reset();d.goal({0,0});
-    check(d.step(obs()).speed==0,"already there");
+    Driver d(straight(), "");
+    check(d.step(obs()).speed == 0, "no destination");
+    d.goal({75, 0});
+    check(d.step(obs()).speed > 0, "fresh observation");
+    check(d.step(obs()).intervention, "duplicate stamp");
+    auto o = obs(.1);
+    o.valid = false;
+    check(d.step(o).speed == 0, "lost pose");
+    check(d.step(obs(1.)).intervention, "stale camera");
+    o = obs(1.1);
+    o.visible = 0;
+    check(d.step(o).speed == 0, "unknown depth");
+    o = obs(1.2);
+    o.occupied = {{3.8, 0}, {3.83, 0}};
+    check(d.step(o).speed == 0 && d.occupied().size() == 1, "blocking stereo observation");
+    for (int i = 13; i < 23; ++i)
+        d.step(obs(i * .1));
+    check(d.occupied().empty(), "old observations expire");
+    o = obs(2.3);
+    o.tracks = {{1, "person", 5.3, 2.9, 0, -1.2, .4, .9}};
+    check(d.step(o).speed == 0, "anticipate pedestrian");
+    d.reset();
+    d.goal({75, 0});
+    o = obs();
+    o.signs = {{"red", 7.8, -2.8, .95}};
+    check(d.step(o).speed == 0, "red light");
+    check(d.step(obs(.1)).speed == 0, "remember red through occlusion");
+    o.time = .2;
+    o.signs[0].kind = "green";
+    check(d.step(o).speed > 0, "green release");
+    d.reset();
+    d.goal({75, 0});
+    o = obs();
+    o.signs = {{"stop", 4., -2.8, .95}};
+    check(d.step(o).speed == 0, "stop line");
+    for (int i = 1; i <= 13; ++i)
+        check(d.step(obs(i * .1)).speed == 0, "full dwell");
+    check(d.step(obs(1.5)).speed > 0, "release after stop");
+    d.reset();
+    d.goal({75, 0});
+    o = obs();
+    o.occupied = {{15, -.85}};
+    auto around = d.step(o);
+    check(around.steer > 0 && around.speed > 0, "in-lane clearance path");
+    for (auto p : around.plan)
+        check(std::abs(p.y) <= .61, "do not pass across centreline");
+    d.reset();
+    d.goal({75, 0});
+    o = obs();
+    o.tracks = {{3, "barrier", 4., 0, 0, 0, 1., .99}};
+    check(d.step(o).speed == 0, "no illegal passing through a full obstruction");
+    d.reset();
+    d.goal({0, 0});
+    check(d.step(obs()).speed == 0, "already there");
 }
 void learning() {
     Forest model;
     std::vector<Sample> data;
-    for(int i=0;i<40;++i){
-        Sample s{};s.x[2]=i%2;s.expert=i%2?Decision{WAIT,0}:Decision{CRUISE,6};
+    for (int i = 0; i < 40; ++i) {
+        Sample s{};
+        s.x[2] = i % 2;
+        s.expert = i % 2 ? Decision{WAIT, 0} : Decision{CRUISE, 6};
         data.push_back(s);
     }
-    model.fit(data,3);
-    check(model.predict(data[1].x).mode==WAIT,"stop learned");
-    check(model.predict(data[0].x).speed==6,"speed learned");
-    auto nonce=std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-    auto file=std::filesystem::temp_directory_path()/("vd_driving_model_test_"+nonce+".txt");
+    model.fit(data, 3);
+    check(model.predict(data[1].x).mode == WAIT, "stop learned");
+    check(model.predict(data[0].x).speed == 6, "speed learned");
+    auto nonce = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    auto file = std::filesystem::temp_directory_path() / ("vd_driving_model_test_" + nonce + ".txt");
     model.save(file.string());
-    Forest copy;copy.load(file.string());
-    check(copy.predict(data[0].x).speed==6,"policy round trip");
-    std::ofstream(file)<<"VD_FOREST_1 500000";
-    bool rejected=false;
-    try{copy.load(file.string());}catch(const std::runtime_error&){rejected=true;}
+    Forest copy;
+    copy.load(file.string());
+    check(copy.predict(data[0].x).speed == 6, "policy round trip");
+    std::ofstream(file) << "VD_FOREST_1 500000";
+    bool rejected = false;
+    try {
+        copy.load(file.string());
+    } catch (const std::runtime_error &) {
+        rejected = true;
+    }
     std::filesystem::remove(file);
-    check(rejected&&copy.predict(data[0].x).speed==6,"invalid model rejected atomically");
+    check(rejected && copy.predict(data[0].x).speed == 6, "invalid model rejected atomically");
 }
 // Pure navigation test with perfect poses, without signals, traffic or vision.
-void destinations(const std::string& weights) {
-    auto n=cedar();
-    for(auto& dest:n.destinations) {
-        Driver d(n,weights);d.goal(dest.point);
-        Pose p{-100,-81.8};double steer=0;bool reached=false;
-        auto path=plan(n,p,dest.point);
-        check(!path.points.empty(),"Cedar route reachable");
-        check(distance(path.points.back(),dest.point)<2.5,"snap to selected destination");
-        double maxError=0;
-        for(int j=0;j<1600;++j) {
-            auto o=obs(j*.1);o.ego=p;
-            auto a=d.step(o);
-            check(std::abs(a.steer)<=.5201&&std::abs(a.steer-steer)<.1001,"steering limits");
-            if(a.mode=="ARRIVE"&&p.speed<.15) {reached=true;break;}
-            steer=a.steer;
-            double v=p.speed+std::clamp(a.speed-p.speed,-.5,.25);
-            double ds=.05*(p.speed+v),dyaw=ds*std::tan(steer)/2.4;
-            p.x+=ds*std::cos(p.yaw+.5*dyaw);p.y+=ds*std::sin(p.yaw+.5*dyaw);
-            p.speed=v;p.yaw+=dyaw;
-            maxError=std::max(maxError,path.project({p.x,p.y}).error);
+void destinations(const std::string &weights) {
+    auto n = cedar();
+    for (auto &dest : n.destinations) {
+        Driver d(n, weights);
+        d.goal(dest.point);
+        Pose p{-100, -81.8};
+        double steer = 0;
+        bool reached = false;
+        auto path = plan(n, p, dest.point);
+        check(!path.points.empty(), "Cedar route reachable");
+        check(distance(path.points.back(), dest.point) < 2.5, "snap to selected destination");
+        double maxError = 0;
+        for (int j = 0; j < 1600; ++j) {
+            auto o = obs(j * .1);
+            o.ego = p;
+            auto a = d.step(o);
+            check(std::abs(a.steer) <= .5201 && std::abs(a.steer - steer) < .1001, "steering limits");
+            if (a.mode == "ARRIVE" && p.speed < .15) {
+                reached = true;
+                break;
+            }
+            steer = a.steer;
+            double v = p.speed + std::clamp(a.speed - p.speed, -.5, .25);
+            double ds = .05 * (p.speed + v), dyaw = ds * std::tan(steer) / 2.4;
+            p.x += ds * std::cos(p.yaw + .5 * dyaw);
+            p.y += ds * std::sin(p.yaw + .5 * dyaw);
+            p.speed = v;
+            p.yaw += dyaw;
+            maxError = std::max(maxError, path.project({p.x, p.y}).error);
         }
-        std::cout<<dest.name<<" planned "<<path.length()<<" m, error "<<maxError<<" m, reached "<<reached<<'\n';
-        check(reached&&maxError<.9,"closed-loop Cedar lane following");
+        std::cout << dest.name << " planned " << path.length() << " m, error " << maxError
+                  << " m, reached " << reached << '\n';
+        check(reached && maxError < .9, "closed-loop Cedar lane following");
     }
 }
-}
-int main(int argc,char** argv){
-    try{
-        routing();safeguards();learning();destinations("");
-        if(argc==2) destinations(argv[1]);
-        std::cout<<"Driving tests passed\n";
+} // namespace
+int main(int argc, char **argv) {
+    try {
+        routing();
+        safeguards();
+        learning();
+        destinations("");
+        if (argc == 2)
+            destinations(argv[1]);
+        std::cout << "Driving tests passed\n";
+    } catch (const std::exception &e) {
+        std::cerr << e.what() << '\n';
+        return 1;
     }
-    catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
     return 0;
 }

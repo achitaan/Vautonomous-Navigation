@@ -1,0 +1,23 @@
+# Small independent layout for braking and pose drift experiments.
+name Quarry Circuit
+theme plain
+bounds -185 -155 185 155
+spawn -122 -101.8 0
+node -145 -100
+node 145 -100
+node 145 100
+node -145 100
+road 0 1 0
+road 1 2 -11
+road 2 3 0
+road 3 0 -10
+goal -50 -101.8 Brake Pad
+goal 112 -101.8 Timing Gate
+goal 24 101.8 North Straight
+prop barn -22 -119 20 13 8 0
+prop house -39 -80 13 10 6 0
+prop speed30 -102 -104.6 0.9 0.1 2.7 0
+traffic 2
+loop 0 1 2 3 0
+loop 0 3 2 1 0
+closure 24 -100 0

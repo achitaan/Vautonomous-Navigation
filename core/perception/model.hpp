@@ -6,7 +6,7 @@
 namespace vd::perception {
 
 struct StereoFrame {
-    std::array<double,16> pose{};
+    std::array<double, 16> pose{};
     int w{}, h{}, inliers{}, features{}, supported{};
     bool valid{};
     std::vector<float> disparity;
@@ -14,7 +14,7 @@ struct StereoFrame {
 };
 
 Point project(const Pose &p, double forward, double left, double up = 0);
-Pose localize(const Pose &origin, const std::array<double,16> &pose);
+Pose localize(const Pose &origin, const std::array<double, 16> &pose);
 struct Detections {
     std::vector<Track> objects;
     std::vector<Sign> signs;
@@ -23,7 +23,11 @@ struct Detections {
 Detections detect(const Frame &, const StereoFrame &, const Pose &);
 
 class World {
-    struct Target { Track state; double last; int hits; };
+    struct Target {
+        Track state;
+        double last;
+        int hits;
+    };
     struct Cell {
         int x{}, y{};
         double seen = -1e9;
@@ -36,7 +40,8 @@ class World {
     int nextId = 1;
     Cell &cell(int x, int y);
     void ray(Point a, Point b, double time, bool obstacle);
-public:
+
+  public:
     void update(Observation &, const StereoFrame &, const Detections &);
 };
 

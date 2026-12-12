@@ -1,0 +1,11 @@
+{
+  "frames": 113,
+  "tracking": 113,
+  "sim_s": 11.2,
+  "wall_mean_ms": 730.4815637168142,
+  "xy_rmse_m": 0.3347598990321279,
+  "goal_error_m": 0.4370129174292211,
+  "final_speed_mps": 0.0129,
+  "contact": false,
+  "success": true
+}

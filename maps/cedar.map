@@ -1,0 +1,47 @@
+# Coordinates in metres, yaw in radians. Nodes are numbered from zero.
+name Cedar Valley
+theme cedar
+bounds -190 -170 190 170
+spawn -100 -81.8 0
+node -117 -80
+node 0 -80
+node 110 -80
+node -117 0
+node 110 0
+node -117 90
+node 0 90
+node 110 90
+roundabout 0 0 12
+road 0 1 0
+road 1 2 7
+road 3 11 -6
+road 9 4 5
+road 5 6 10
+road 6 7 -8
+road 0 3 -5
+road 3 5 7
+road 1 8 0
+road 10 6 0
+road 2 4 -8
+road 4 7 6
+signal 1
+stop 3
+signal 4
+stop 6
+goal -35 -81.8 Foxglove Farm
+goal 79 -77.6 Valley Fuel
+goal 53 3.2 Alder Village
+goal -77 -7.35 Lake Haven
+goal 69 81.4 North Lookout
+traffic 8
+loop 0 1 2 4 7 6 5 3 0
+loop 0 3 5 6 7 4 2 1 0
+loop 3 11 8 9 4 7 6 5 3
+loop 1 2 4 9 10 6 5 3 0 1
+walk 49 -2
+park -49 -85.1 0
+park 72 11 0
+prop speed30 -86 -84.6 0.9 0.1 2.7 0
+prop speed40 20 -82.6 0.9 0.1 2.7 0
+prop speed30 97 -74.5 0.9 0.1 2.7 3.141592653589793
+closure 28 -76.4 0
