@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# All generated state lives in build/ (and the dashboard's ignored node_modules and dist).
+set -euo pipefail
+cd "$(dirname "$0")"
+root=$PWD
+web=visualization/dashboard
+mkdir -p build
+export XDG_CACHE_HOME="$root/build/cache" PYTHONDONTWRITEBYTECODE=1 MPLCONFIGDIR="$root/build/mpl" npm_config_cache="$root/build/npm"
+export VSLAM_ROOT=${VSLAM_ROOT:-"$(dirname "$PWD")/Visual-SLAM"}
+if [[ -z "${VSLAM_PYTHON:-}" ]]; then
+    export VSLAM_PYTHON="$VSLAM_ROOT/.venv/bin/python"
+    [[ -x "$VSLAM_PYTHON" ]] || export VSLAM_PYTHON="$root/build/vision-venv/bin/python"
+fi
+export PATH="$root/build/tools/cmake/data/bin:$PATH"
+action=${1:-help}
+if (( $# )); then shift; fi
+check_vision(){
+    if [[ ! -r "$VSLAM_ROOT/src/shared_slam.py" || ! -x "$VSLAM_PYTHON" ]]; then
+        echo 'Set VSLAM_ROOT to a Visual-SLAM checkout and run ./sim setup.' >&2
+        exit 2
+    fi
+}
+build_project(){
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build --parallel "${VD_JOBS:-3}"
+    build/vd_world > build/world.json
+    npm --prefix "$web" run build
+}
+ready(){
+    if [[ ! -x build/vd_drive || ! -s build/policy.bin || ! -s "$web/dist/index.html" ]]; then
+        echo 'Run ./sim setup first.' >&2
+        exit 2
+    fi
+    check_vision
+}
+controller_running(){
+    local pid
+    [[ -s build/server.pid ]] || return 1
+    pid=$(cat build/server.pid)
+    [[ "$pid" =~ ^[0-9]+$ && -r "/proc/$pid/cmdline" ]] &&
+        [[ "$(readlink "/proc/$pid/cwd")" == "$root" ]] &&
+        grep -azFxq -e "$web/server.mjs" -e "build/vd_drive" "/proc/$pid/cmdline"
+}
+launch(){
+    ready
+    if controller_running; then
+        echo 'A controller is already running. Use the current session or stop it before switching maps.' >&2
+        exit 1
+    fi
+    local desktop=1 gazebo=1 dashboard=0 seed=41
+    local opts=() model=(--policy build/policy.bin) world=()
+    while (( $# )); do
+        case "$1" in
+            --desktop) desktop=1; gazebo=1 ;;
+            --gazebo) desktop=0; gazebo=1 ;;
+            --cpu) desktop=0; gazebo=0; dashboard=1 ;;
+            --web) dashboard=1 ;;
+            --expert) model=() ;;
+            --policy) model=("$1" "${2:?model path missing}"); shift ;;
+            --map) export VD_MAP=${2:?map name missing}; shift ;;
+            --seed) seed=${2:?seed missing}; opts+=("$1" "$2"); shift ;;
+            --closure) world=(closure); opts+=("$1") ;;
+            --runtime|--frames) echo "Use build/vd_drive for batch flag $1" >&2; exit 2 ;;
+            --width) opts+=("$1" "${2:?width missing}"); shift ;;
+            *) opts+=("$1") ;;
+        esac
+        shift
+    done
+    if (( gazebo )); then
+        if [[ " ${opts[*]} " == *' --width 640 '* ]]; then
+            echo 'Gazebo uses calibrated 960 px stereo only.' >&2; exit 2
+        fi
+        build/vd_world "$seed" "${world[@]}" >build/requested-world.json
+        if [[ "$(docker inspect -f '{{.State.Running}}' vautonomous-cedar 2>/dev/null || true)" != true ]]; then
+            cp build/requested-world.json build/world.json
+            docker/drive.sh start
+            cp build/world.json build/gazebo/active-world.json
+        elif ! cmp -s build/requested-world.json build/gazebo/active-world.json; then
+            echo 'Gazebo is running a different or unverified world. Use ./sim stop before changing worlds.' >&2; exit 2
+        fi
+        if (( desktop )); then docker/drive.sh views; fi
+        opts+=(--gazebo build/gazebo/drive.sock --control build/gazebo/control.sock)
+        if (( !dashboard )); then
+            echo 'Gazebo Fortress + RViz   |   Terminal input enabled'
+            echo 'Enter start, pause, step, reset, auto, manual, goal N, stop or quit.'
+            echo 'Live telemetry is in build/last.jsonl'
+            cp build/requested-world.json build/last.jsonl.world
+            echo "$$" >build/server.pid
+            exec build/vd_drive --runtime build/live "${model[@]}" "${opts[@]}" >build/last.jsonl
+        fi
+    fi
+    exec node "$web/server.mjs" "${model[@]}" "${opts[@]}"
+}
+case "$action" in
+    setup)
+        [[ -r "$VSLAM_ROOT/requirements-lock.txt" ]] || { echo 'Point VSLAM_ROOT at the sibling Visual-SLAM checkout.' >&2; exit 2; }
+        if ! command -v cmake >/dev/null; then
+            python3 -m pip install --no-cache-dir --target build/tools cmake==3.31.6
+        fi
+        if [[ ! -x "$VSLAM_PYTHON" && "$VSLAM_PYTHON" == "$root/build/vision-venv/bin/python" ]]; then
+            python3.12 -m venv build/vision-venv
+            "$VSLAM_PYTHON" -m pip install -r "$VSLAM_ROOT/requirements-lock.txt"
+        fi
+        check_vision
+        "$VSLAM_PYTHON" -B -c 'import cv2,numpy,scipy'
+        npm --prefix "$web" ci --no-fund --no-audit
+        build_project
+        build/vd_train train build/policy.bin
+        ;;
+    build) build_project ;;
+    test)
+        ready
+        ctest --test-dir build --output-on-failure
+        build/vd_driving_tests build/policy.bin
+        build/vd_vision_tests "$VSLAM_PYTHON" "$VSLAM_ROOT" build/test-previews
+        node tests/drive.mjs
+        ;;
+    train) exec build/vd_train train build/policy.bin ;;
+    evaluate)
+        mkdir -p build/evaluation
+        build/vd_train evaluate build/policy.bin build/evaluation
+        VD_NO_PREDICTION=1 build/vd_train evaluate build/policy.bin build/evaluation/no_prediction
+        ;;
+    vision)
+        ready
+        out=build/vision-replay
+        mkdir -p "$out"
+        build/vd_controls_tests >"$out/controls.csv"
+        for mode in clear traffic dropout; do
+            build/vd_vision_benchmark "$VSLAM_PYTHON" "$VSLAM_ROOT" "$out/${mode}960.csv" 960 "$mode"
+        done
+        build/vd_vision_benchmark "$VSLAM_PYTHON" "$VSLAM_ROOT" "$out/clear640.csv" 640 clear
+        python3 integrations/visual_slam/summarize.py "$out"
+        ;;
+    benchmark) ready; exec node apps/benchmark.mjs build/closed-loop ;;
+    routes) ready; exec node apps/routes.mjs build/routes ;;
+    maps)
+        for path in maps/*.map; do
+            key=$(basename "$path" .map)
+            printf '%s   ' "$key"
+            build/vd_check_map "$key" | sed -n '1p'
+        done
+        ;;
+    check-map) exec build/vd_check_map "${1:-cedar}" build/policy.bin ;;
+    trial)
+        ready
+        if controller_running; then echo 'Quit the interactive controller before a trial.' >&2; exit 1; fi
+        cmp -s <(VD_MAP=cedar build/vd_world 41) build/gazebo/active-world.json ||
+            { echo 'Start the default cedar map before scoring the farm trial.' >&2; exit 1; }
+        exec python3 -B apps/gazebo_trial.py "$@"
+        ;;
+    export)
+        export VD_MAP=${1:-cedar}
+        out=${2:-build/$VD_MAP-map}
+        build/vd_world "${3:-41}" >build/export-world.json
+        python3 -B integrations/gazebo/world.py build/export-world.json "$out" --asset-root "$out"
+        cp build/export-world.json "$out/active-world.json"
+        echo "Generated $out/cedar.sdf"
+        ;;
+    start) launch "$@" ;;
+    drive) launch --autoplay "$@" ;;
+    replay)
+        if controller_running; then echo 'Stop the live session before replay.' >&2; exit 1; fi
+        exec node "$web/server.mjs" --replay "${1:-build/last.jsonl}" ;;
+    stop)
+        if controller_running; then
+            kill -TERM "$(cat build/server.pid)"
+        fi
+        if command -v docker >/dev/null; then docker/drive.sh stop; fi
+        ;;
+    paper)
+        "$VSLAM_PYTHON" -B paper/figures.py
+        cd paper
+        exec latexmk -pdf -interaction=nonstopmode -halt-on-error -jobname=Vautonomous-Driving main.tex
+        ;;
+    help|-h|--help)
+        cat <<'USAGE'
+./sim setup                      Install local tools, build and train
+./sim build | train | test       Rebuild, refit the policy, or run the test suite
+./sim start [options]            Launch native Gazebo and RViz, paused
+./sim drive [options]            Launch with the car moving
+  --manual | --autonomous        Keyboard or learned driving (default)
+  --expert                       Use the rules-based driver
+  --map NAME                     cedar (default), highlands or circuit
+  --destination N                Destination index from ./sim check-map NAME
+  --seed N --closure --empty     Change scenery, add barriers, or remove traffic
+  --gazebo | --desktop           Headless Gazebo or full desktop (default)
+  --web                          Include the optional dashboard
+  --cpu                          Standalone dashboard with CPU simulation
+  --width 640                    Lower CPU camera resolution
+./sim maps | check-map NAME      List maps or test all goals with perfect poses
+./sim export NAME [dir] [seed]   Generate a standalone Gazebo world with meshes
+./sim trial [--video]            Score the farm drive on an idle Cedar server
+./sim replay [file.jsonl]        Loop the recorded telemetry in the dashboard
+./sim stop                       Stop this checkout's dashboard and Cedar containers
+./sim evaluate | vision          Synthetic decisions or fixed stereo replay
+./sim benchmark | routes         50 camera trials or five destination stress tests
+./sim paper                      Rebuild figures and manuscript from results/
+USAGE
+        ;;
+    *) echo "Unknown command. Run ./sim help." >&2; exit 2 ;;
+esac
