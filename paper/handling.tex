@@ -1,0 +1,44 @@
+\section{Steering and route continuity}
+
+A car travelling along a straight lane requested almost $30^\circ$ of
+steering as it stopped. The recorded angle was the controller request.
+The physical joints take time to follow that request. A second fault
+appeared when a destination changed during a turn. Rebuilding a shortened
+curve could move the beginning of the route by metres.
+
+\paragraph{Control changes.}
+The new planner builds tangent-continuous lane connectors before clipping
+them at the start or goal. A vehicle already turning can match the
+remaining part of the connector. The lateral controller uses a longer
+preview at speed and continues the final tangent when the goal lies inside
+that preview. Braking still uses the original goal. The Fortress bridge
+predicts both steering joints in 2\,ms steps and compensates for the
+different rates of change of speed and yaw rate.
+
+\paragraph{Camera alignment.}
+The driver checks the spacing of the yellow line and white road edge in
+the left image. It matches their estimated center 7\,m ahead against the
+road graph. Ambiguous matches and junction markings cannot update the
+estimate. Later tests also carried a measured heading correction across
+unmarked turns. The external odometer remains unchanged. Simulator poses
+are reserved for scoring and visualization.
+
+\chart{1}{figures/handling.pdf}{Seed 41 with the same imitation weights. The left panel shows requested steering. The right panel measures rear-axle displacement perpendicular to each recorded route. The previous village run reached its time budget.}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Drive & Peak lateral & RMS lateral & Goal miss & Time \\
+\midrule
+\input{figures/comparisons.tex}\\
+\bottomrule
+\end{tabular}
+\end{center}
+The updated farm and village trials both met the 1.5\,m arrival rule.
+Neither recorded contact. The steering request on the farm approach
+peaked at $2.6^\circ$. These are individual development comparisons.
+Different exposure histories and the simultaneous changes to routing,
+control and alignment limit attribution. Passing the 276 geometric
+junction checks and 180 mid-turn restart checks does not establish
+full-body clearance or successful camera navigation on every route.

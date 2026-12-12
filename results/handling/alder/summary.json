@@ -1,0 +1,22 @@
+{
+  "map": "Cedar Valley",
+  "destination": "Alder Village",
+  "goal": 2,
+  "simulator": "CPU",
+  "policy": "Imitation",
+  "frames": 521,
+  "sim_s": 52.0,
+  "tracking": 521,
+  "lane_matches": 269,
+  "peak_cross_track_m": 0.51114,
+  "rms_cross_track_m": 0.12449057105489514,
+  "peak_road_center_m": 3.3781,
+  "offroad_frames": 0,
+  "peak_request_deg": 15.70477,
+  "xy_rmse_m": 0.11732000032393285,
+  "goal_error_m": 0.4365885591721354,
+  "final_speed_mps": 0.0,
+  "final_reason": "at destination",
+  "contact": false,
+  "success": true
+}

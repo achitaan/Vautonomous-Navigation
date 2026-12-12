@@ -3,6 +3,7 @@ import csv
 import gzip
 import json
 import math
+import zipfile
 from pathlib import Path
 from statistics import mean
 
@@ -71,3 +72,44 @@ for frame in frames:
     selected=max((c for c in d['candidates'] if c['allowed']),key=lambda c:c['score'])
     assert selected['offset']==d['shift']
 print('Verified updated track association and 117 recorded decisions.')
+
+# Score the steering runs independently from their compact traces, and
+# ensure each row has the matching camera exposure in the full recording.
+handling = root / "handling"
+runs = sorted(handling.glob("*/summary.json"))
+assert runs
+for path in runs:
+    summary = json.loads(path.read_text())
+    rows = read(path.with_name("trace.csv"))
+    verify(rows, summary)
+    lateral = [float(r["cross_track_m"]) for r in rows]
+    assert max(map(abs, lateral)) == summary["peak_cross_track_m"]
+    assert math.isclose(math.sqrt(mean(e * e for e in lateral)), summary["rms_cross_track_m"])
+    assert max(abs(float(r["steer_request_deg"])) for r in rows) == summary["peak_request_deg"]
+    assert sum(float(r["road_center_m"]) > 3.65 for r in rows) == summary["offroad_frames"]
+    assert sum(int(r["lane_matched"]) for r in rows) == summary["lane_matches"]
+    assert summary["success"] == (
+        not summary["contact"] and rows[-1]["reason"] == "at destination"
+        and abs(float(rows[-1]["speed"])) < .05 and summary["goal_error_m"] <= 1.5
+    )
+    if summary["simulator"] == "Gazebo":
+        start_ns = int(rows[0]["camera_ns"])
+        assert all(int(r["camera_ns"]) == start_ns + i * 100_000_000 for i, r in enumerate(rows))
+    video = path.with_name("chase.zip")
+    if video.exists():
+        with zipfile.ZipFile(video) as media:
+            assert sorted(media.namelist()) == [f"{i:04d}.webp" for i in range(1,len(rows)+1)]
+            assert media.testzip() is None
+    with gzip.open(path.with_name("snapshots.jsonl.gz"), "rt") as stream:
+        for r, line in zip(rows, stream, strict=True):
+            snap = json.loads(line)
+            assert int(r["frame"]) == snap["frame"]
+            assert "path" in snap or (snap["frame"] > 1 and snap["path_frame"] == 1)
+            assert int(r["camera_ns"]) == snap["camera_ns"]
+            assert snap["goal"] == summary["goal"] and snap["source"] == summary["simulator"]
+            assert all(float(r[k]) == snap["ego"][k] for k in ("x", "y", "speed"))
+            assert not snap["manual"]
+            assert abs(snap.get("lane", {}).get("travel_correction", 0)) <= .06
+            assert int(r["collision"]) == snap["collision"]
+            assert round(math.degrees(snap["command_steer"]), 5) == float(r["steer_request_deg"])
+print(f"Verified {len(runs)} handling tests against their saved frames.")

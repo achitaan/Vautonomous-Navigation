@@ -1,0 +1,39 @@
+\section{Complete trips with traffic}
+The controller can closely follow its estimated lane and still turn late.
+A stripe constrains lateral position much better than distance traveled.
+The second Highlands village run adds a speed prediction between
+consecutive valid stereo poses. It limits each adjustment to 6\,cm and
+rejects frozen images and disagreements above 15\,cm per exposure. The
+heading and lateral displacement still come from the camera. At a stop,
+repeated observations of a nearby red lamp can also constrain distance
+along a known approach.
+
+\chart{1}{figures/drives.pdf}{Left, rear-axle distance to the nearest road centerline at the north exit. Right, horizontal position error from the same images before and after map alignment and motion correction. The simulator pose is used to compute both errors.}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Destination & Time (s) & Peak lateral (m) & Miss (m) & Over edge & Arrival \\
+\midrule
+\input{figures/drives.tex}\\
+\bottomrule
+\end{tabular}
+\captionof{table}{The first five rows use the Cedar Valley CPU renderer. A and B use Gazebo Fortress on Highlands. All use seed 41. Over edge counts samples beyond 3.65\,m. A pass requires a declared stop below 0.05\,m/s, within 1.5\,m of the goal and no recorded contact.}
+\end{center}
+
+\paragraph{The north exit.}
+The vehicle lost the paired paint markings while circling. A separate
+check now uses the white outer edge when both it and the estimated
+vehicle match the same directed one-way link. A longer tangent on the exit
+keeps the planned path clear of the inside shoulder. The CPU trials
+include both changes. Gazebo B predates them.
+
+\paragraph{The north junction.}
+Two stopped traffic cars blocked each other in an earlier Lake Haven
+drive. The driver then lost sight of one and made contact. A traffic car
+now checks its swept path before releasing a crossing hold. The driver
+retains confirmed, nearby slow vehicles across camera gaps for up to
+2.5\,s. Both mechanisms changed, limiting attribution. These development
+runs use known road geometry and a single traffic seed. They do not
+establish continuous body clearance or a general success rate.

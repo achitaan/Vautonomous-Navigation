@@ -10,8 +10,9 @@ function draw(ctx, run, frame, w, h, zoom, pan, follow, model, overlay) {
     cy = (box[1] + box[3]) / 2
   const overview = !follow && zoom === 1 && !pan[0] && !pan[1]
   const scale =
-    (follow ? Math.min(w / 56, h / 36) : Math.min(w / (box[2] - box[0]), h / (box[3] - box[1])) * 1.22) *
-    zoom
+    (follow
+      ? Math.min(w / 56, h / 36)
+      : Math.min(w / (box[2] - box[0]), h / (box[3] - box[1])) * 1.22) * zoom
   const showingEstimate = model && frame.valid
   const yaw = frame.q?.estimate?.yaw ?? 0
   const x0 = follow ? (showingEstimate ? frame.X + 10 * Math.cos(yaw) : frame.x) : cx,
@@ -76,9 +77,12 @@ function draw(ctx, run, frame, w, h, zoom, pan, follow, model, overlay) {
       // Elevation isolines use the same analytical surface as the road generator.
       const elevation = (x, y) => {
         let u = Math.max(0, Math.min(1, (y + 65) / 170))
-        return u * u * (3 - 2 * u) * (5.8 + 2.9 * Math.sin(0.026 * x)) + 0.85 * Math.sin(0.064 * y) * u
+        return (
+          u * u * (3 - 2 * u) * (5.8 + 2.9 * Math.sin(0.026 * x)) + 0.85 * Math.sin(0.064 * y) * u
+        )
       }
-      const Z = (i, j) => elevation(x0 + (i - w / 2 - pan[0]) / scale, y0 + (h / 2 + pan[1] - j) / scale)
+      const Z = (i, j) =>
+        elevation(x0 + (i - w / 2 - pan[0]) / scale, y0 + (h / 2 + pan[1] - j) / scale)
       ctx.beginPath()
       const cell = 7
       for (let i = 0; i < w; i += cell)
@@ -169,7 +173,8 @@ function draw(ctx, run, frame, w, h, zoom, pan, follow, model, overlay) {
       const [x, y] = m.destinations[run.dest].point
       dot(x, y, 11, '#52e7c328')
       dot(x, y, 5, '#0d2832', teal, 2.4)
-      if (!follow) label(m.destinations[run.dest].name, X(x), Y(y) - 17, '#b2fff0', w < 390 ? 10 : 11)
+      if (!follow)
+        label(m.destinations[run.dest].name, X(x), Y(y) - 17, '#b2fff0', w < 390 ? 10 : 11)
     }
     const metres = [100, 50, 25, 10, 5, 2, 1].find((n) => n * scale < Math.min(75, w * 0.25)) ?? 1
     ctx.fillStyle = '#abc2ce'
@@ -223,6 +228,18 @@ function draw(ctx, run, frame, w, h, zoom, pan, follow, model, overlay) {
       teal,
       3,
     )
+  if (frame.q?.raw_estimate && !model) {
+    let segment = []
+    for (const p of past) {
+      const raw = p.q?.raw_estimate
+      if (p.valid && raw) segment.push([raw.x, raw.y])
+      else {
+        path(segment, '#fc8ea5', 1.5, [3, 4])
+        segment = []
+      }
+    }
+    path(segment, '#fc8ea5', 1.5, [3, 4])
+  }
   let valid = []
   for (const f of past) {
     if (f.valid) valid.push([f.X, f.Y])
@@ -240,7 +257,9 @@ function draw(ctx, run, frame, w, h, zoom, pan, follow, model, overlay) {
   }
   ctx.save()
   ctx.translate(X(showingEstimate ? frame.X : frame.x), Y(showingEstimate ? frame.Y : frame.y))
-  ctx.rotate(-(showingEstimate ? yaw : (frame.yaw ?? Math.atan2(frame.y - prev.y, frame.x - prev.x))))
+  ctx.rotate(
+    -(showingEstimate ? yaw : (frame.yaw ?? Math.atan2(frame.y - prev.y, frame.x - prev.x))),
+  )
   ctx.beginPath()
   ctx.arc(0, 0, 15, 0, Math.PI * 2)
   ctx.fillStyle = '#32edbd25'
@@ -303,7 +322,16 @@ export function DriveMap({ run, f, local = false }) {
         ['Plan', '#75b5ff'],
         ...(f.q?.landmarks ? [['Landmarks', '#7fd5ff']] : []),
       ]
-    : [['Actual', teal], ['Visual SLAM', gold], ...(f.q?.path?.length ? [['Route', '#85b4ff']] : [])]
+    : [
+        ['Actual', teal],
+        ...(f.q?.raw_estimate
+          ? [
+              ['Raw SLAM', '#fc8ea5'],
+              ['Corrected', gold],
+            ]
+          : [['Visual SLAM', gold]]),
+        ...(f.q?.path?.length ? [['Route', '#85b4ff']] : []),
+      ]
   return (
     <section className="map panel">
       <div className="panelbar">
@@ -389,7 +417,8 @@ export function DriveMap({ run, f, local = false }) {
           </button>
         </div>
         <small className="coords">
-          {model ? 'SLAM ' : ''}X {fmt(model ? f.X : f.x, 1)} &nbsp; Y {fmt(model ? f.Y : f.y, 1)} m
+          {model ? 'Estimate ' : ''}X {fmt(model ? f.X : f.x, 1)} &nbsp; Y{' '}
+          {fmt(model ? f.Y : f.y, 1)} m
         </small>
       </div>
     </section>

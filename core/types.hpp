@@ -19,6 +19,8 @@ struct Destination {
     std::string name;
     Point point;
 };
+// Map format convention for roadside controls relative to an approach node.
+inline constexpr double mastSetback = 6., mastLateral = 4.6;
 struct Network {
     std::vector<Point> nodes;
     std::vector<Road> roads;

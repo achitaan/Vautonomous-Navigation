@@ -47,9 +47,10 @@ test, four trips stalled at one traffic light. The support pole divided the
 visible lamp into two components. Changing the rendering geometry let the
 car cross on green in two development trials. One still missed its arrival
 tolerance. A second five-route test on the configurable map build also produced only one arrival. In Gazebo, six short runs with the same start and goal ended
-0.29--1.46\,m from the target. This contrast motivates testing full trips,
-including failures to make progress, before interpreting a high success
-rate on a single road. All results concern simulated driving.
+0.29--1.46\,m from the target. After revising route geometry, steering
+and camera alignment, all five Cedar Valley drives on one seed met the arrival
+criterion. A further Gazebo drive through the roundabout ended 0.61\,m from
+Alder Village. These results concern simulated driving.
 \clearpage
 
 \section{A test environment for closed-loop driving}
@@ -222,6 +223,10 @@ claims about longer trips, pedestrian interactions or dense traffic.
 \input{inspection.tex}
 \clearpage
 \input{release.tex}
+\clearpage
+\input{handling.tex}
+\clearpage
+\input{drives.tex}
 \clearpage
 \section{Replication and sources}
 \paragraph{Rebuilding.}

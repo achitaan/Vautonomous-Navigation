@@ -1,4 +1,5 @@
 #include "core/driving/driver.hpp"
+#include "core/perception/registration.hpp"
 #include "core/perception/vision.hpp"
 #include "gazebo.hpp"
 #include "inspector.hpp"
@@ -170,6 +171,11 @@ struct Episode {
     Vehicle car;
     Traffic traffic;
     Observation obs;
+    Pose raw;
+    perception::LaneRegistration registration;
+    perception::LaneEstimate lane;
+    bool matched = false, lampMatched = false, edgeMatched = false;
+    double travelCorrection = 0;
     Action a;
     vector<Point> landmarks;
     double time = 0, latency = 0;
@@ -188,6 +194,14 @@ struct Episode {
         poseFields(s, car.pose);
         s << "},\"camera_ns\":" << cameraNs << ",\"estimate\":{";
         poseFields(s, obs.ego);
+        s << "},\"raw_estimate\":{";
+        poseFields(s, raw);
+        s << "},\"lane\":{\"valid\":" << flag(lane.valid) << ",\"matched\":" << flag(matched)
+          << ",\"offset\":" << lane.offset << ",\"heading\":" << lane.heading
+          << ",\"confidence\":" << lane.confidence << ",\"support\":" << lane.support
+          << ",\"dx\":" << registration.translation().x << ",\"dy\":" << registration.translation().y
+          << ",\"edge_matched\":" << flag(edgeMatched) << ",\"travel_correction\":" << travelCorrection
+          << ",\"dyaw\":" << registration.rotation() << ",\"lamp_matched\":" << flag(lampMatched);
         s << "},\"tracking\":" << flag(obs.valid) << ",\"confidence\":" << obs.confidence
           << ",\"visible\":" << obs.visible << ",\"mode\":" << quoted(a.mode)
           << ",\"reason\":" << quoted(a.reason) << ",\"veto\":" << flag(a.intervention)
@@ -293,7 +307,8 @@ int main(int argc, char **argv) try {
         }
         bool changed = e.selected != c.goal || c.manual != lastManual || c.paused != lastPause;
         if (e.selected != c.goal || c.manual != lastManual) {
-            driver.reset();
+            if (c.manual != lastManual)
+                driver.reset();
             driver.goal(world.network.destinations[c.goal].point);
             e.selected = c.goal;
             // Replan against the last camera observation before moving. This
@@ -341,12 +356,22 @@ int main(int argc, char **argv) try {
             f = gz->next(e.a, e.snapshot(c, opt), e.car.pose, e.index == 0);
             e.time = f.time;
             e.cameraNs = gz->timestamp() + llround(f.time * 1e9);
-            e.car.steering = e.a.steer;
+            e.car.steering = gz->steeringEstimate();
             e.car.pose.z = elevation(e.car.pose.x, e.car.pose.y);
         } else
             f = cameras->capture(e.car.pose, e.traffic.actors, e.time, opt.width);
         e.obs = vision.process(f, start);
         e.landmarks = vision.landmarks();
+        e.raw = e.obs.ego;
+        e.travelCorrection =
+            e.registration.correctTravel(e.raw, e.obs.valid && e.obs.confidence >= .45, e.a.speed);
+        e.lane = perception::estimateLane(f);
+        e.matched = e.obs.valid && e.obs.confidence >= .45 &&
+                    e.registration.update(world.network, e.raw, e.lane);
+        e.edgeMatched = !e.matched && e.obs.valid && e.obs.confidence >= .45 &&
+                        e.registration.matchBend(world.network, e.raw, f);
+        e.lampMatched = e.registration.matchStoppedLamp(world.network, e.obs);
+        e.registration.apply(e.obs, e.landmarks);
         if (!c.manual && !c.emergency)
             e.a = driver.step(e.obs);
         for (auto &a : e.traffic.actors) {

@@ -41,6 +41,26 @@ static Pose sample(const vector<Point> &line, double s, double v) {
     }
     return {line[0].x, line[0].y, 0, v, line[0].z};
 }
+// A car midway through a turn may see a stopped crossing car within
+// the broad yield zone even though the two lanes diverge. Confirm swept
+// clearance before releasing that yield. Keep following rules for queues.
+static bool clearTurn(const vector<Point> &line, double station, double length, const Pose &other) {
+    for (int i = 0; i <= 40; ++i) {
+        Pose p = sample(line, fmod(station + .3 * i, length), 0);
+        auto extent = [](double angle) { return 2.05 * abs(cos(angle)) + .90 * abs(sin(angle)); };
+        bool separated = false;
+        for (auto t : {p.yaw, other.yaw}) {
+            for (double axis : {t, t + numbers::pi / 2}) {
+                double gap = abs((p.x - other.x) * cos(axis) + (p.y - other.y) * sin(axis));
+                if (gap > extent(axis - p.yaw) + extent(axis - other.yaw) + .35)
+                    separated = true;
+            }
+        }
+        if (!separated)
+            return false;
+    }
+    return true;
+}
 Traffic::Traffic(const World &world, int seed) {
     for (auto &p : world.props)
         if (p.kind == "signal" || p.kind == "stop" || p.kind == "yield" || p.kind == "barrier")
@@ -125,8 +145,12 @@ void Traffic::step(double t, double dt, const Pose &ego) {
                 target = min(target, max(0., (f - 5.2) * .8));
             // Yield to crossing traffic in the junction.
             else if ((id < int(i) || (crossing && id == int(routes.size()))) && f > 0 && f < 11 &&
-                     abs(l) < 6 && cos(q.yaw - p.yaw) < .5)
+                     abs(l) < 6 && cos(q.yaw - p.yaw) < .5) {
+                if (id >= 0 && id < int(routes.size()) && q.speed < .15 &&
+                    clearTurn(r.line, r.s, r.length, q))
+                    return;
                 target = min(target, max(0., (f - 4) * .75));
+            }
         };
         follow(ego, -1);
         for (auto &a : previous)

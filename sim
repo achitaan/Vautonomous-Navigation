@@ -135,6 +135,7 @@ case "$action" in
         python3 integrations/visual_slam/summarize.py "$out"
         ;;
     benchmark) ready; exec node apps/benchmark.mjs build/closed-loop ;;
+    handling) ready; exec python3 -B apps/handling.py run "$@" ;;
     routes) ready; exec node apps/routes.mjs build/routes ;;
     maps)
         for path in maps/*.map; do
@@ -213,6 +214,7 @@ case "$action" in
 ./sim replay [file.jsonl]        Loop the recorded telemetry in the dashboard
 ./sim stop                       Stop this checkout's dashboard and Cedar containers
 ./sim evaluate | vision          Synthetic decisions or fixed stereo replay
+./sim handling [GOAL ...]        Score steering on Cedar Valley with traffic (goals 0–4)
 ./sim benchmark | routes         50 camera trials or five destination stress tests
 ./sim paper                      Rebuild figures and manuscript from results/
 USAGE

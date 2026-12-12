@@ -133,7 +133,9 @@ function Decision({ f }) {
                     ].includes(k) && v < 60,
                 )
                 .concat(
-                  inputs.filter(([k]) => ['visible_m', 'limit_mps', 'offset_m', 'goal_m'].includes(k)),
+                  inputs.filter(([k]) =>
+                    ['visible_m', 'limit_mps', 'offset_m', 'goal_m'].includes(k),
+                  ),
                 )
                 .slice(0, 4)
                 .map(([k, v]) => [labels[k], read(k, v)])}
@@ -179,9 +181,9 @@ function Decision({ f }) {
             All {inputs.length} policy inputs and tree decisions
           </summary>
           <p>
-            Counts show how often winning trees tested each input along their selected branches. A tree
-            can test the same input more than once. Counts do not measure causal importance. The expert
-            reference is logged for comparison.
+            Counts show how often winning trees tested each input along their selected branches. A
+            tree can test the same input more than once. Counts do not measure causal importance.
+            The expert reference is logged for comparison.
           </p>
           <div className="tracelist">
             {inputs.map(([k, v]) => (
@@ -199,7 +201,8 @@ function Decision({ f }) {
 }
 function Localization({ f }) {
   const q = f.q,
-    est = q?.estimate
+    est = q?.raw_estimate || q?.estimate,
+    lane = q?.lane
   return (
     <div className="inspectionGrid">
       <Block title="Stereo matching">
@@ -215,25 +218,62 @@ function Localization({ f }) {
       <Block title="Pose from Visual SLAM">
         <Rows
           rows={[
-            ['Position', f.valid ? fmt(f.X) + ' / ' + fmt(f.Y) + ' m' : 'Invalid'],
+            [
+              'Position',
+              f.valid ? fmt(est?.x ?? f.X) + ' / ' + fmt(est?.y ?? f.Y) + ' m' : 'Invalid',
+            ],
             ['Heading', f.valid ? degrees(est?.yaw) : '—'],
             ['Estimated speed', f.valid ? speed(est?.speed) : '—'],
             ['Tracking score', read('confidence', q?.confidence ?? f.confidence / 100)],
           ]}
         />
       </Block>
-      <Block title="Evaluation">
-        <Rows
-          rows={[
-            ['Horizontal error', Number.isFinite(f.error) ? fmt(f.error, 3) + ' m' : '—'],
-            ['Landmark sample', f.features ?? '—'],
-          ]}
-        />
-        <p>
-          Green circles in the live left camera mark inliers. The first exposure initializes depth.
-          Gazebo position is used for evaluation only.
-        </p>
-      </Block>
+      {lane ? (
+        <Block title="Lane correction">
+          <Rows
+            rows={[
+              [
+                'Paint match',
+                lane.edge_matched
+                  ? 'Outer edge'
+                  : lane.matched
+                    ? 'Lane pair'
+                    : lane.valid
+                      ? 'Rejected'
+                      : 'Unavailable',
+              ],
+              ['Lane center at 7 m', lane.valid ? fmt(lane.offset) + ' m' : '—'],
+              ...(lane.travel_correction != null
+                ? [['Travel correction', fmt(lane.travel_correction * 100, 1) + ' cm']]
+                : []),
+              ...(lane.lamp_matched != null
+                ? [['Stopped lamp', lane.lamp_matched ? 'Applied' : 'Inactive']]
+                : []),
+              ...(lane.dyaw != null ? [['Heading correction', degrees(lane.dyaw)]] : []),
+              ['Map shift X / Y', fmt(lane.dx) + ' / ' + fmt(lane.dy) + ' m'],
+              ['Driver position', f.valid ? fmt(f.X) + ' / ' + fmt(f.Y) + ' m' : 'Invalid'],
+              [
+                'Raw / corrected error',
+                f.valid ? fmt(f.rawError) + ' / ' + fmt(f.error) + ' m' : '—',
+              ],
+            ]}
+          />
+          <p>Positive offset is left. Actual position is used only to score errors.</p>
+        </Block>
+      ) : (
+        <Block title="Evaluation">
+          <Rows
+            rows={[
+              ['Horizontal error', Number.isFinite(f.error) ? fmt(f.error, 3) + ' m' : '—'],
+              ['Landmark sample', f.features ?? '—'],
+            ]}
+          />
+          <p>
+            Green circles in the live left camera mark inliers. The first exposure initializes
+            depth. Gazebo position is used for evaluation only.
+          </p>
+        </Block>
+      )}
     </div>
   )
 }
@@ -274,9 +314,18 @@ function Planning({ f }) {
             ['Lookahead', metres(d?.look)],
             ['Offset chosen', metres(d?.shift)],
             ['Steering request', degrees(q?.command_steer)],
+            ...(q?.lane
+              ? [
+                  [
+                    q.source === 'Gazebo' ? 'Modeled rack angle' : 'Wheel angle',
+                    degrees(q.steering),
+                  ],
+                ]
+              : []),
+            ...(Number.isFinite(f.cross) ? [['Cross-track error', fmt(f.cross) + ' m']] : []),
           ]}
         />
-        <p>The white ring on the blue path marks the pure pursuit target.</p>
+        <p>The ring marks the path target. Near the stop, steering follows the final tangent.</p>
       </Block>
       <Block title="In-lane alternatives">
         {d?.candidates?.length ? (
@@ -352,7 +401,9 @@ function Objects({ f }) {
               <span>{metres(Math.hypot(v.x - f.X, v.y - f.Y))} away</span>
             </div>
           ))}
-          {!(q?.tracks?.length || q?.signs?.length) && <p>No object or sign records at this frame.</p>}
+          {!(q?.tracks?.length || q?.signs?.length) && (
+            <p>No object or sign records at this frame.</p>
+          )}
         </div>
       </Block>
       <Block title="Projected motion">

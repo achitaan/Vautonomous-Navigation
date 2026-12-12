@@ -75,6 +75,16 @@ def build():
             )
         )
 
+    def attach_camera(base, code, detail):
+        video = DATA / base / "chase.zip"
+        if not video.exists():
+            return None
+        with zipfile.ZipFile(video) as media:
+            names = sorted(media.namelist())
+            assert names == ["%04d.webp" % i for i in range(1, len(detail) + 1)]
+            images[code] = [base64.b64encode(media.read(k)).decode() for k in names]
+        return code
+
     for code, label, key in [
         ("recorded", "Recorded drive", "cedar"),
         ("highlands_fuel", "Signal trial", "highlands"),
@@ -100,14 +110,8 @@ def build():
                 for r, s in zip(rows, detail)
             )
         summary = {} if test else read(base + "summary.json")
-        video = DATA / base / "chase.zip"
-        if video.exists():
-            with zipfile.ZipFile(video) as media:
-                images[code] = [
-                    base64.b64encode(media.read(k)).decode()
-                    for k in sorted(media.namelist())
-                ]
-            assert len(images[code]) == len(detail)
+        if code == "highlands_inspector":
+            summary.update(read("handling/farm_before.json"))
         add(
             "Gazebo",
             label,
@@ -116,8 +120,39 @@ def build():
             key,
             dest=summary.get("goal", 0),
             detail=detail,
-            video=code if video.exists() else None,
+            video=attach_camera(base, code, detail),
             check=test,
+        )
+    for code, key, label in [
+        ("farm", "highlands", "Steering update"),
+        ("alder", "cedar", "Turn update"),
+        ("alder_before", "cedar", "Before turn update"),
+        ("farm_cpu", "cedar", "Lane alignment"),
+        ("fuel_cpu", "cedar", "Signal approach"),
+        ("lake_cpu", "cedar", "Junction update"),
+        ("lake_blocked", "cedar", "Before junction update"),
+        ("north_cpu", "cedar", "Lookout approach"),
+        ("alder_gazebo", "highlands", "Village drive"),
+        ("alder_gazebo_before", "highlands", "Before travel correction"),
+    ]:
+        base = "handling/" + code + "/"
+        summary = read(base + "summary.json")
+        with gzip.open(DATA / base / "snapshots.jsonl.gz", "rt") as f:
+            detail = [json.loads(line) for line in f]
+        # A repeated, 500-point route need only be embedded once in the viewer.
+        for s, r in zip(detail, table(base + "trace.csv"), strict=True):
+            assert s["frame"] == r["frame"] and s["ego"]["x"] == r["x"]
+            assert "path" in s or (s is not detail[0] and s.get("path_frame") == 1)
+        add(
+            summary["simulator"],
+            label,
+            base + "trace.csv",
+            summary,
+            key,
+            dest=summary["goal"],
+            detail=detail,
+            handling=code,
+            video=attach_camera(base, code, detail),
         )
     for path, label in [
         ("release/", "Map update"),

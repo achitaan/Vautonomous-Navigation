@@ -1,0 +1,22 @@
+{
+  "map": "Cedar Highlands",
+  "destination": "Alder Village",
+  "goal": 2,
+  "simulator": "Gazebo",
+  "policy": "Imitation",
+  "frames": 537,
+  "sim_s": 53.6,
+  "tracking": 537,
+  "lane_matches": 281,
+  "peak_cross_track_m": 1.87533,
+  "rms_cross_track_m": 0.525786840463031,
+  "peak_road_center_m": 2.8578,
+  "offroad_frames": 0,
+  "peak_request_deg": 16.76475,
+  "xy_rmse_m": 0.9637074964892467,
+  "goal_error_m": 0.9888322102358953,
+  "final_speed_mps": 0.0018,
+  "final_reason": "at destination",
+  "contact": false,
+  "success": true
+}

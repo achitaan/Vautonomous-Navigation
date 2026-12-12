@@ -170,8 +170,9 @@ World layout(const string &key, bool closure) {
             if (road.a == id || road.b == id) {
                 auto c = n.nodes.at(id),
                      p = road.a == id ? road.points[1] : road.points[road.points.size() - 2];
-                double t = atan2(c.y - p.y, c.x - p.x), x = c.x - 6 * cos(t) + 4.6 * sin(t),
-                       y = c.y - 6 * sin(t) - 4.6 * cos(t);
+                double t = atan2(c.y - p.y, c.x - p.x),
+                       x = c.x - mastSetback * cos(t) + mastLateral * sin(t),
+                       y = c.y - mastSetback * sin(t) - mastLateral * cos(t);
                 w.props.push_back({kind, x, y, elevation(x, y), 1, .16, kind == "signal" ? 4. : 2.6, t});
             }
     }

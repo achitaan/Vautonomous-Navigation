@@ -42,6 +42,35 @@ export function events(run) {
   return list.sort((a, b) => a.i - b.i)
 }
 
+// Signed distance normal to the closest route segment, using the simulator
+// pose only for display. The live view reuses previous immutable snapshots.
+const crossTrack = new WeakMap()
+function measuredOffset(q) {
+  if (!q?.path?.length) return null
+  if (crossTrack.has(q)) return crossTrack.get(q)
+  let best = Infinity,
+    lateral = null
+  for (let i = 1; i < q.path.length; i++) {
+    const [x, y] = q.path[i - 1],
+      dx = q.path[i][0] - x,
+      dy = q.path[i][1] - y
+    const length = Math.hypot(dx, dy)
+    if (length < 1e-8) continue
+    const tx = dx / length,
+      ty = dy / length,
+      a = q.ego.x - x,
+      b = q.ego.y - y
+    const t = Math.max(0, Math.min(length, a * tx + b * ty))
+    const d2 = (a - t * tx) ** 2 + (b - t * ty) ** 2
+    if (d2 < best) {
+      best = d2
+      lateral = tx * b - ty * a
+    }
+  }
+  crossTrack.set(q, lateral)
+  return lateral
+}
+
 // Schema conversion is isolated from rendering. Preserve original source columns on export.
 export function enrich(run) {
   const vision = run.group === 'Vision',
@@ -52,6 +81,7 @@ export function enrich(run) {
     : run.check
       ? 'Spawn check'
       : run.world?.destinations[run.dest]?.name || run.customTitle || 'Imported drive'
+  if (run.handling) for (const q of run.detail) if (q.path_frame === 1) q.path = run.detail[0].path
   run.frames = run.rows.map((r, i) => {
     const q = run.detail?.[i]
     const [x, y, X, Y] = vision ? [r.truth_x, r.truth_y, r.x, r.y] : [r.x, r.y, r.est_x, r.est_y]
@@ -79,6 +109,11 @@ export function enrich(run) {
       road: r.road_center_m,
       route: r.route_error_m,
       ms: r.ms ?? r.wall_ms ?? r.vision_ms,
+      request: q?.command_steer != null ? (q.command_steer * 180) / Math.PI : null,
+      cross: r.cross_track_m ?? measuredOffset(q),
+      rawError:
+        valid && q?.raw_estimate ? Math.hypot(q.raw_estimate.x - x, q.raw_estimate.y - y) : null,
+      paint: q?.lane?.valid ? q.lane.offset : null,
       steer: q?.steering != null ? (q.steering * 180) / Math.PI : null,
       features: q?.features,
       inliers: q?.slam?.inliers,
@@ -90,7 +125,8 @@ export function enrich(run) {
       occupied: r.occupied ?? q?.occupied?.length,
       tracks: r.tracks ?? q?.tracks?.length,
       visible: r.visible ?? q?.visible,
-      confidence: (r.confidence ?? q?.confidence) != null ? (r.confidence ?? q.confidence) * 100 : null,
+      confidence:
+        (r.confidence ?? q?.confidence) != null ? (r.confidence ?? q.confidence) * 100 : null,
       target: (r.shadow_speed ?? q?.target) != null ? (r.shadow_speed ?? q.target) * 3.6 : null,
       signs: r.signal_readings ?? r.signs ?? q?.signs?.map((k) => k.kind).join(', '),
       q,
@@ -146,6 +182,10 @@ export const metrics = {
   error: ['Pose error', 'm', '#ffb271', 2],
   features: ['Landmarks', 'pts', '#a792ff', 0],
   ms: ['Frame time', 'ms', '#60baff', 0],
+  request: ['Steering request', '°', '#ad9af7', 1],
+  cross: ['Cross-track error', 'm', '#5be2c2', 2],
+  rawError: ['Raw SLAM error', 'm', '#fc8ea5', 2],
+  paint: ['Lane center at 7 m', 'm', '#e7c374', 2],
   steer: ['Steering', '°', '#85d5ff', 1],
   target: ['Target speed', 'km/h', '#79ccae', 1],
   confidence: ['Confidence', '%', '#61e1ae', 0],
@@ -189,6 +229,20 @@ export function exportRun(run) {
       ...run.rows[i],
       pose_error_m: f.error,
       steering_rad: f.q.steering,
+      cross_track_m: f.cross,
+      raw_est_x: f.q.raw_estimate?.x,
+      raw_est_y: f.q.raw_estimate?.y,
+      raw_heading_rad: f.q.raw_estimate?.yaw,
+      map_heading_shift_rad: f.q.lane?.dyaw,
+      stopped_lamp_match: f.q.lane?.lamp_matched,
+      edge_matched: f.q.lane?.edge_matched,
+      travel_correction_m: f.q.lane?.travel_correction,
+      raw_error_m: f.rawError,
+      lane_offset_m: f.paint,
+      lane_heading_rad: f.q.lane?.valid ? f.q.lane.heading : null,
+      lane_matched: f.q.lane?.matched,
+      map_shift_x_m: f.q.lane?.dx,
+      map_shift_y_m: f.q.lane?.dy,
       target_mps: f.q.target,
       features: f.features,
       confidence: f.q.confidence,
@@ -214,7 +268,9 @@ export function importText(text, name, world) {
     if (
       !Number.isInteger(s.frame) ||
       s.frame < 1 ||
-      ![s.time, s.ego?.x, s.ego?.y, s.ego?.speed, s.estimate?.x, s.estimate?.y].every(Number.isFinite) ||
+      ![s.time, s.ego?.x, s.ego?.y, s.ego?.speed, s.estimate?.x, s.estimate?.y].every(
+        Number.isFinite,
+      ) ||
       ['features', 'latency', 'target', 'confidence', 'visible', 'steering'].some(
         (k) => s[k] != null && !Number.isFinite(s[k]),
       ) ||
@@ -244,6 +300,17 @@ export function importText(text, name, world) {
     const numeric = (o) => o && typeof o === 'object' && Object.values(o).every(Number.isFinite)
     if (
       (s.slam && !numeric(s.slam)) ||
+      (s.raw_estimate && ![s.raw_estimate.x, s.raw_estimate.y].every(Number.isFinite)) ||
+      (s.lane &&
+        (![s.lane.offset, s.lane.heading, s.lane.confidence, s.lane.dx, s.lane.dy].every(
+          Number.isFinite,
+        ) ||
+          typeof s.lane.valid !== 'boolean' ||
+          (s.lane.travel_correction != null && !Number.isFinite(s.lane.travel_correction)) ||
+          (s.lane.dyaw != null && !Number.isFinite(s.lane.dyaw)) ||
+          (s.lane.edge_matched != null && typeof s.lane.edge_matched !== 'boolean') ||
+          (s.lane.lamp_matched != null && typeof s.lane.lamp_matched !== 'boolean') ||
+          typeof s.lane.matched !== 'boolean')) ||
       s.tracks?.some(
         (t) =>
           (t.id != null && !Number.isInteger(t.id)) ||
@@ -267,6 +334,10 @@ export function importText(text, name, world) {
     if (s.frame === last(snapshots)?.frame) snapshots.pop()
     if (snapshots.length && s.time <= last(snapshots).time)
       throw Error('Inconsistent clock in this file.')
+    if (s.path_frame === 1) {
+      if (!snapshots[0]?.path || snapshots[0].frame !== 1) throw Error('Missing initial route.')
+      s.path = snapshots[0].path
+    }
     snapshots.push(s)
   }
   if (!snapshots.length) throw Error('No frames in the log.')
@@ -295,7 +366,8 @@ export function importText(text, name, world) {
           r.points.some((p) => !Array.isArray(p) || p.length < 2 || !p.every(Number.isFinite)),
       ) ||
       world.props.some(
-        (p) => !Number.isFinite(p?.x) || !Number.isFinite(p?.y) || !Number.isFinite(p?.w) || p.w < 0,
+        (p) =>
+          !Number.isFinite(p?.x) || !Number.isFinite(p?.y) || !Number.isFinite(p?.w) || p.w < 0,
       ))
   )
     throw Error('Invalid .world file.')

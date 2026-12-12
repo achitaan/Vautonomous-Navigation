@@ -1,0 +1,22 @@
+{
+  "map": "Cedar Valley",
+  "destination": "Lake Haven",
+  "goal": 3,
+  "simulator": "CPU",
+  "policy": "Imitation",
+  "frames": 1123,
+  "sim_s": 112.2,
+  "tracking": 1123,
+  "lane_matches": 589,
+  "peak_cross_track_m": 1.23816,
+  "rms_cross_track_m": 0.31590182542938416,
+  "peak_road_center_m": 4.3164,
+  "offroad_frames": 7,
+  "peak_request_deg": 16.08865,
+  "xy_rmse_m": 0.62022744057399,
+  "goal_error_m": 0.5138774270193196,
+  "final_speed_mps": 0.0,
+  "final_reason": "at destination",
+  "contact": true,
+  "success": false
+}

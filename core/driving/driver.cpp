@@ -105,6 +105,7 @@ struct Driver::State {
     double s = 0, steer = 0, limit = defaultLimit, shift = 0, lateralStart = 0;
     std::optional<double> last;
     double replanAfter = 0;
+    bool newGoal = false;
     const bool prediction = [] {
         const char *flag = std::getenv("VD_NO_PREDICTION");
         return !flag || std::string_view(flag) != "1";
@@ -115,6 +116,18 @@ struct Driver::State {
     // missing disparity. Time and range bound memory of old measurements.
     std::map<std::pair<int, int>, double> cells;
 
+    void follow(Route next) {
+        // Keep still-relevant signals, including a temporarily occluded red
+        // light, only if the new route approaches them in the same direction.
+        for (auto &c : controls) {
+            auto p = next.project(route.at(c.s));
+            double heading = angle(route.at(c.s - .5), route.at(c.s + .5));
+            c.s = p.error < 2 && std::cos(p.yaw - heading) > .7 ? p.s : -10;
+        }
+        std::erase_if(controls, [](auto &c) { return c.s < 0; });
+        route = std::move(next);
+        s = shift = lateralStart = 0;
+    }
     bool detour(const Network &roads, const Observation &o) {
         if (o.time < replanAfter || route.points.empty())
             return false;
@@ -145,13 +158,7 @@ struct Driver::State {
                 distance(alternate.points.back(), route.points.back()) > 2.5 ||
                 alternate.project(hit).error < 1.5)
                 continue;
-            for (auto &c : controls) {
-                auto p = alternate.project(route.at(c.s));
-                c.s = p.error < 2 ? p.s : -10;
-            }
-            route = std::move(alternate);
-            s = 0;
-            shift = 0;
+            follow(std::move(alternate));
             return true;
         }
         return false;
@@ -166,6 +173,11 @@ struct Driver::State {
             // At 40 m the 0.34 m lens spans only four pixels. More distant
             // range outliers can create a duplicate stale signal at the same
             // junction. This still leaves 40 m for braking at up to 10 m/s.
+            // At long range a partially resolved stop octagon produced
+            // several phantom stop lines on the same approach. At 28 m
+            // there is still >24 m of bumper clearance for braking.
+            if (sign.kind == "stop" && p.s - s > 28.)
+                continue;
             if (signal(sign.kind) && p.s - s > 40.)
                 continue;
             auto old = std::find_if(controls.begin(), controls.end(), [&](auto &c) {
@@ -271,10 +283,29 @@ struct Driver::State {
                 continue;
             actors[t.id] = {t, o.time};
         }
-        std::erase_if(actors, [&](auto &it) { return o.time - it.second.stamp > memorySeconds; });
+        // A close, repeatedly confirmed car can span the blind area between
+        // the front and side images during a turn. Allow a longer handover
+        // for these nearly stationary vehicles, without coasting on noisy
+        // velocity for the whole interval. One-off detections still expire.
+        auto nearStopped = [&](const Track &t) {
+            return t.kind == "car" && t.hits >= 8 && std::hypot(t.vx, t.vy) < .8 &&
+                   std::hypot(t.x - o.ego.x, t.y - o.ego.y) < 10;
+        };
+        std::erase_if(actors, [&](auto &it) {
+            auto &a = it.second;
+            return o.time - a.stamp > (nearStopped(a.track) ? 2.5 : memorySeconds);
+        });
         for (auto &[id, a] : actors) {
             auto &t = a.track;
             double age = o.time - a.stamp;
+            if (age > memorySeconds && nearStopped(t)) {
+                auto held = route.project({t.x, t.y}, s - 2, s + 12);
+                if (held.s >= s && held.error <= 1.25 + t.radius) {
+                    f.conflict = std::min(f.conflict, held.s - s - front - t.radius);
+                    f.eta = 0;
+                }
+                continue;
+            }
             Point p{t.x + age * t.vx, t.y + age * t.vy};
             auto q = route.project(p, s - 4, s + 45);
             double v = t.vx * std::cos(q.yaw) + t.vy * std::sin(q.yaw);
@@ -352,9 +383,7 @@ void Driver::reset() {
 void Driver::goal(Point p) {
     trace = {};
     state->target = p;
-    state->route = {};
-    state->s = 0;
-    state->controls.clear();
+    state->newGoal = true;
 }
 std::vector<Point> Driver::occupied() const {
     std::vector<Point> points;
@@ -382,13 +411,17 @@ Action Driver::step(const Observation &o) {
         !std::isfinite(o.visible) || o.visible <= 0)
         return halt("invalid camera observation");
     double dt = w.last ? o.time - *w.last : .1;
-    if (dt <= 0)
+    // A destination change while paused can reuse the most recent image
+    // exactly once, without aging stop timers or moving the steering rack.
+    if (dt < 0 || (dt == 0 && !w.newGoal))
         return halt("stale camera observation");
     w.last = o.time;
     if (dt > .5)
         return halt("camera update timeout");
-    if (w.route.points.empty())
-        w.route = plan(roads, o.ego, *w.target);
+    if (w.newGoal || w.route.points.empty()) {
+        w.follow(plan(roads, o.ego, *w.target));
+        w.newGoal = false;
+    }
     trace.detoured = w.detour(roads, o);
     auto &r = w.route;
     if (r.points.empty())
@@ -438,14 +471,22 @@ Action Driver::step(const Observation &o) {
         a.speed = 0;
         a.reason = "at destination";
     }
-    // Rear-axle pure pursuit with bounded steering rate and a short arc
-    // preview. Lookahead shrinks on tight curves and near the goal.
-    double look = std::clamp(3. + .4 * f.speed - 8 * f.curve, 2.8, 6.);
+    // A longer preview damps straight-road weaving at speed. Shorten it in
+    // bends to stay on the connector. The displayed target remains on route.
+    double look = std::clamp(3. + .58 * f.speed - 8 * f.curve, 2.8, 7.8);
     Point target = w.preview(std::min(w.s + look, r.length())), ego{o.ego.x, o.ego.y, o.ego.z};
     trace.look = look;
     trace.target = target;
-    double alpha = wrap(angle(ego, target) - o.ego.yaw);
-    double cmd = std::atan2(4.8 * std::sin(alpha), std::max(.6, distance(ego, target)));
+    // As the target approaches the rear axle, pure pursuit would divide a
+    // small pose error by a vanishing squared distance. Continue the final
+    // tangent for lateral control only. The original stop station still wins.
+    if (f.goal < look) {
+        double yaw = angle(r.at(std::max(0., r.length() - 1.)), r.points.back());
+        target = advance(target, yaw, look - f.goal);
+    }
+    double lateral = (target.y - ego.y) * std::cos(o.ego.yaw) - (target.x - ego.x) * std::sin(o.ego.yaw);
+    double range = std::max(look * .8, distance(ego, target));
+    double cmd = f.goal < .35 ? 0 : std::atan2(4.8 * lateral, range * range);
     w.steer = std::clamp(std::clamp(cmd, -.52, .52), w.steer - dt, w.steer + dt);
     a.steer = w.steer;
     for (double s = w.s; s < r.length() && s < w.s + 20; s += .5)

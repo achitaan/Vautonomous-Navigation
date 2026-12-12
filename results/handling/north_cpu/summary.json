@@ -1,0 +1,22 @@
+{
+  "map": "Cedar Valley",
+  "destination": "North Lookout",
+  "goal": 4,
+  "simulator": "CPU",
+  "policy": "Imitation",
+  "frames": 769,
+  "sim_s": 76.8,
+  "tracking": 769,
+  "lane_matches": 395,
+  "peak_cross_track_m": 0.59323,
+  "rms_cross_track_m": 0.14423116636037756,
+  "peak_road_center_m": 3.4775,
+  "offroad_frames": 0,
+  "peak_request_deg": 24.88356,
+  "xy_rmse_m": 0.21674559796976658,
+  "goal_error_m": 0.40905065700961407,
+  "final_speed_mps": 0.0,
+  "final_reason": "at destination",
+  "contact": false,
+  "success": true
+}

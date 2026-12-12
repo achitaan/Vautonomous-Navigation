@@ -51,6 +51,16 @@ int main() {
             throw std::runtime_error("misclassified: " + kind);
     }
 
+    // At the north exit a distant stop sign against a dark background
+    // resembled a red lamp at 20 m. There is no traffic mast on this road.
+    w = valley();
+    Pose exit{11.5399, 10.1459, 2.2764, 4.2, 2.9795, .0406};
+    auto image = rig.capture(exit, {}, 47.3, 960, false);
+    auto controls = perception::detect(image, s, exit);
+    for (auto &sign : controls.signs)
+        if (sign.kind == "red")
+            throw std::runtime_error("phantom red light on north exit");
+
     // Reproduce the actual oblique view from the first stop line. A
     // full-height support used to bisect the lamp at this specific pose.
     w = valley();

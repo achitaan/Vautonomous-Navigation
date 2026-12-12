@@ -1,10 +1,13 @@
 """Metric SDF for the Cedar compact. The model origin is the rear axle at road height."""
 
-from math import pi
+from math import asin, pi, tan
 import os
 
 WHEELBASE = 2.4
 TRACK = 1.56
+# Fortress uses wheelbase/sin(limit) for its minimum radius. The driver
+# and Twist bridge use the virtual bicycle angle (wheelbase/tan(angle)).
+STEERING_LIMIT = asin(tan(.52))
 RADIUS = .315
 
 
@@ -128,7 +131,7 @@ def car(x, y, z, yaw):
         <left_steering_joint>front_left_steer</left_steering_joint>
         <right_steering_joint>front_right_steer</right_steering_joint>
         <wheel_base>{WHEELBASE}</wheel_base><kingpin_width>{TRACK}</kingpin_width>
-        <wheel_separation>{TRACK}</wheel_separation><steering_limit>.52</steering_limit>
+        <wheel_separation>{TRACK}</wheel_separation><steering_limit>{STEERING_LIMIT}</steering_limit>
         <wheel_radius>{RADIUS}</wheel_radius><min_velocity>-3</min_velocity><max_velocity>10</max_velocity>
         <min_acceleration>-6</min_acceleration><max_acceleration>2.5</max_acceleration>
         <topic>/cmd_vel</topic>

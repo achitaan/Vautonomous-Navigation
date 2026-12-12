@@ -161,3 +161,80 @@ def inspect_decisions():
 
 
 inspect_decisions()
+
+
+def handling():
+    import gzip
+    with gzip.open('results/gazebo/highlands_inspector/snapshots.jsonl.gz', 'rt') as log:
+        farm = list(map(json.loads, log))
+    current = read('handling/farm/trace.csv')
+    fig, (left, right) = plt.subplots(1, 2, figsize=(7.65, 2.2))
+    left.plot([q['time'] for q in farm], [math.degrees(q['command_steer']) for q in farm],
+              color=amber, lw=1.5, label='Previous')
+    left.plot(col(current, 'time'), col(current, 'steer_request_deg'), color=green, lw=1.8,
+              label='Updated')
+    left.set(title='Farm approach · Gazebo', ylabel='Steering request (degrees)')
+    for key, color in [('alder_before', amber), ('alder', green)]:
+        data = read('handling/' + key + '/trace.csv')
+        right.plot(col(data, 'time'), col(data, 'cross_track_m'), color=color, lw=1.5)
+    right.set(title='Alder Village · CPU', ylabel='Signed lateral error (m)')
+    for panel in (left, right):
+        panel.set_xlabel('Simulated time (s)')
+        panel.grid(axis='y', color='#d2e3e0', lw=.5)
+        panel.margins(x=.02)
+    left.legend(frameon=False, loc='lower left')
+    finish(fig, 'handling')
+
+
+handling()
+
+
+def development_drives():
+    import gzip
+    folder = Path('results/handling')
+
+    def metrics(name):
+        record = folder / name / 'summary.json' if name != 'farm_before' else folder / 'farm_before.json'
+        return json.loads(record.read_text())
+
+    def write_table(filename, rows):
+        (out / filename).write_text((' \\\\\n').join(' & '.join(r) for r in rows) + '\n')
+
+    rows = []
+    for name, label in [('farm_before','Farm, previous'),('farm','Farm, updated'),
+                        ('alder_before','Village, previous'),('alder','Village, updated')]:
+        d = metrics(name)
+        rows.append([label, f"{d['peak_cross_track_m']:.2f} m", f"{d['rms_cross_track_m']:.2f} m",
+                     f"{d['goal_error_m']:.2f} m", f"{d['sim_s']:.1f} s"])
+    write_table('comparisons.tex', rows)
+
+    rows = []
+    for name in ['farm_cpu','fuel_cpu','alder','lake_cpu','north_cpu','alder_gazebo_before','alder_gazebo']:
+        d = metrics(name)
+        label = {'alder_gazebo_before':'Village, Gazebo A','alder_gazebo':'Village, Gazebo B'}.get(name,d['destination'])
+        rows.append([label, f"{d['sim_s']:.1f}", f"{d['peak_cross_track_m']:.2f}",
+                     f"{d['goal_error_m']:.2f}", str(d['offroad_frames']), 'Pass' if d['success'] else 'Fail'])
+    write_table('drives.tex', rows)
+
+    fig,(left,right) = plt.subplots(1,2,figsize=(7.65,2.25))
+    for name, label, color in [('lake_blocked','Earlier',amber), ('lake_cpu','Updated',green)]:
+        drive = read('handling/'+name+'/trace.csv')
+        # Keep just the north exit of the circle on the initial approach.
+        north = [r for r in drive if 0 < float(r['x']) < 16 and 3 <= float(r['y']) <= 27]
+        left.plot(col(north,'y'), col(north,'road_center_m'),color=color,label=label,lw=1.65)
+    left.axhline(3.65,ls='--',color=ink,lw=.9,label='3.65 m')
+    left.set(title='Lake Haven · roundabout exit', xlabel='Northing (m)',ylabel='Distance to road center (m)')
+    with gzip.open(folder/'alder_gazebo/snapshots.jsonl.gz','rt') as f:
+        frames = list(map(json.loads,f))
+    for field,label,color in [('raw_estimate','Raw stereo',amber),('estimate','Corrected',green)]:
+        error = [math.hypot(d['ego']['x']-d[field]['x'], d['ego']['y']-d[field]['y']) for d in frames]
+        right.plot([d['time'] for d in frames], error,color=color,label=label,lw=1.5)
+    right.set(title='Alder Village · Gazebo B', xlabel='Simulated time (s)', ylabel='Horizontal pose error (m)')
+    for ax in (left,right):
+        ax.grid(axis='y', color='#d2e3e0', lw=.45)
+        ax.legend(frameon=False,loc='upper left',fontsize=7)
+        ax.margins(x=.02)
+    finish(fig,'drives')
+
+
+development_drives()

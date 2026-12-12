@@ -27,7 +27,11 @@ with sync_playwright() as p:
         return page.locator(".online .mono")
 
     def loaded():
-        page.locator(".camera img").evaluate("el => el.decode()")
+        # A new live exposure can replace the src while decode() is pending.
+        page.wait_for_function("""() => {
+            const img = document.querySelector('.camera img')
+            return img && img.complete && img.naturalWidth > 0
+        }""")
 
     expect(frame()).to_contain_text("Frame 1", timeout=30000)
     loaded()
@@ -56,8 +60,10 @@ with sync_playwright() as p:
     expect(page.locator(".inspectionGrid")).to_contain_text(
         str(sample["slam"]["inliers"])
     )
+    expect(page.locator(".inspectionGrid")).to_contain_text("Lane correction")
     loaded()
     button("Pathfinding").click()
+    expect(page.get_by_label("Plot Cross-track error")).to_be_visible()
     expect(page.locator(".choices > div")).to_have_count(6)
     expect(page.locator(".choices .best")).to_have_count(1)
     button("Perception").click()

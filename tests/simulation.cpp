@@ -64,4 +64,24 @@ int main() {
             assert(p.speed >= 0 && p.speed < 8);
         }
     }
+    // At the northern junction two cars previously yielded to each other
+    // indefinitely. Check both progress and separation as their lanes pass.
+    Traffic queue(w);
+    for (int j = 0; j < 660; ++j) {
+        queue.step(.1 * j, .1, {-200., -230.});
+        if (j < 540)
+            continue;
+        auto a = queue.actors[1].pose, b = queue.actors[7].pose;
+        bool clear = false;
+        for (double t : {a.yaw, b.yaw})
+            for (double axis : {t, t + std::numbers::pi / 2}) {
+                auto half = [](double x) {
+                    return 2.05 * std::abs(std::cos(x)) + .90 * std::abs(std::sin(x));
+                };
+                double dist = std::abs((a.x - b.x) * std::cos(axis) + (a.y - b.y) * std::sin(axis));
+                clear |= dist > half(axis - a.yaw) + half(axis - b.yaw);
+            }
+        assert(clear);
+    }
+    assert(queue.actors[1].pose.x > 10 && queue.actors[7].pose.x < -10);
 }

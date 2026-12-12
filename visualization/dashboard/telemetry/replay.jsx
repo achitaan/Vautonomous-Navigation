@@ -85,7 +85,9 @@ function Chart({ run, k, change, f, seek, other }) {
             ))}
           </select>
         </div>
-        <small>{other ? (b ? 'Overlay' : 'No matching signal') : 'Max ' + fmt(hi, precision)}</small>
+        <small>
+          {other ? (b ? 'Overlay' : 'No matching signal') : 'Max ' + fmt(hi, precision)}
+        </small>
       </div>
       <div className="reading">
         {fmt(f[k], precision)} <small>{unit}</small>
@@ -116,7 +118,14 @@ function Chart({ run, k, change, f, seek, other }) {
           <path d={a + 'L320 68L0 68Z'} fill={'url(#' + id + ')'} />
         )}
         {b && (
-          <path d={b} stroke="white" strokeWidth="1.6" opacity=".75" strokeDasharray="5 3" fill="none" />
+          <path
+            d={b}
+            stroke="white"
+            strokeWidth="1.6"
+            opacity=".75"
+            strokeDasharray="5 3"
+            fill="none"
+          />
         )}
         <path
           d={a}
@@ -152,7 +161,11 @@ function Transport({ run, f, playing, toggle, seek, rate, setRate }) {
   return (
     <div className="panel transport">
       <div className="buttons">
-        <button aria-label="Previous frame" title="Previous frame (←)" onClick={() => seek(f.i - 1)}>
+        <button
+          aria-label="Previous frame"
+          title="Previous frame (←)"
+          onClick={() => seek(f.i - 1)}
+        >
           <StepBack />
         </button>
         <button
@@ -230,11 +243,13 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
   const [keys, setKeys] = useState(() => {
     const available = run.signals
     const priority =
-      run.group === 'Vision'
-        ? ['estV', 'error', run.label.startsWith('Oncoming') ? 'tracks' : 'confidence', 'ms']
-        : run.group === 'Route tests'
-          ? ['v', 'error', 'route', 'road']
-          : ['v', 'error', 'features', 'ms']
+      run.handling || live
+        ? ['cross', 'request', 'v', 'error']
+        : run.group === 'Vision'
+          ? ['estV', 'error', run.label.startsWith('Oncoming') ? 'tracks' : 'confidence', 'ms']
+          : run.group === 'Route tests'
+            ? ['v', 'error', 'route', 'road']
+            : ['v', 'error', 'features', 'ms']
     return Array.from(new Set([...priority, ...available]))
       .filter((k) => available.includes(k))
       .slice(0, 4)
@@ -275,7 +290,8 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
   }, [playing, rate])
   useEffect(() => {
     function keyboard(e) {
-      if (e.target.closest('input,select,button,textarea') || e.altKey || e.ctrlKey || e.metaKey) return
+      if (e.target.closest('input,select,button,textarea') || e.altKey || e.ctrlKey || e.metaKey)
+        return
       if (e.key === ' ') {
         e.preventDefault()
         toggle()
@@ -295,7 +311,10 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
     ['Simulated position', fmt(f.x) + ' / ' + fmt(f.y) + ' m'],
     ['Estimated position', f.valid ? fmt(f.X) + ' / ' + fmt(f.Y) + ' m' : 'Invalid'],
     ['SLAM status', f.valid ? 'Tracking' : 'Lost'],
-    ['Steering angle', Number.isFinite(f.steer) && fmt(f.steer, 1) + '°'],
+    [
+      f.q?.lane && f.q.source === 'Gazebo' ? 'Modeled steering' : 'Steering angle',
+      Number.isFinite(f.steer) && fmt(f.steer, 1) + '°',
+    ],
     ['Visible range', Number.isFinite(f.visible) && fmt(f.visible, 1) + ' m'],
     ['Control signal', f.signs || '—'],
     ['Tracked objects', f.tracks],
@@ -374,8 +393,8 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
       {other && (
         <div className="compareBar">
           <i />
-          Dashed overlay · {other.title} / {other.label} · First {fmt(Math.min(run.time, other.time), 1)}{' '}
-          s<button onClick={closeCompare}>Remove</button>
+          Dashed overlay · {other.title} / {other.label} · First{' '}
+          {fmt(Math.min(run.time, other.time), 1)} s<button onClick={closeCompare}>Remove</button>
         </div>
       )}
       <div className="viewers">
@@ -408,7 +427,11 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
                   <Camera />
                   {view}
                   <ChevronDown />
-                  <select aria-label="Camera" value={view} onChange={(e) => setView(e.target.value)}>
+                  <select
+                    aria-label="Camera"
+                    value={view}
+                    onChange={(e) => setView(e.target.value)}
+                  >
                     {['Chase camera', 'Left camera', 'Right camera', 'Depth preview'].map((v) => (
                       <option key={v}>{v}</option>
                     ))}
@@ -567,10 +590,10 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
       </div>
       {live ? (
         <div className="note">
-          Gazebo Fortress · ROS 2 Humble · 960 × 540 stereo at 10 Hz simulated time. Use the destination
-          menu to change the route. Space toggles driving. Save replay pauses and copies the current
-          telemetry to this tab. Export CSV before leaving. Live history covers up to 3,600 samples per
-          drive. The complete log is written to build/last.jsonl.
+          Gazebo Fortress · ROS 2 Humble · 960 × 540 stereo at 10 Hz simulated time. Use the
+          destination menu to change the route. Space toggles driving. Save replay pauses and copies
+          the current telemetry to this tab. Export CSV before leaving. Live history covers up to
+          3,600 samples per drive. The complete log is written to build/last.jsonl.
         </div>
       ) : (
         <div className="note">

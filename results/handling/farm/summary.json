@@ -1,0 +1,22 @@
+{
+  "map": "Cedar Highlands",
+  "destination": "Foxglove Farm",
+  "goal": 0,
+  "simulator": "Gazebo",
+  "policy": "Imitation",
+  "frames": 115,
+  "sim_s": 11.4,
+  "tracking": 115,
+  "lane_matches": 115,
+  "peak_cross_track_m": 0.1662,
+  "rms_cross_track_m": 0.06667994548914076,
+  "peak_road_center_m": 1.9662,
+  "offroad_frames": 0,
+  "peak_request_deg": 2.56112,
+  "xy_rmse_m": 0.5023456667172165,
+  "goal_error_m": 0.44643638964582333,
+  "final_speed_mps": 0.0001,
+  "final_reason": "at destination",
+  "contact": false,
+  "success": true
+}

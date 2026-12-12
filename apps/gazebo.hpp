@@ -1,5 +1,6 @@
 #pragma once
 #include "core/types.hpp"
+#include "fortress_rack.hpp"
 #include <cerrno>
 #include <cstring>
 #include <sstream>
@@ -10,6 +11,7 @@
 
 namespace vd {
 class Gazebo {
+    FortressRack rack;
     int fd = -1;
     long long epoch = 0;
     void transfer(char *p, size_t n, bool send) {
@@ -46,9 +48,13 @@ class Gazebo {
             close(fd);
     }
     long long timestamp() const { return epoch; }
-    Frame next(Action a, const std::string &state, Pose &truth, bool reset) {
+    double steeringEstimate() const { return rack.estimate(); }
+    Frame next(const Action &a, const std::string &state, Pose &truth, bool reset) {
+        if (reset)
+            rack = {};
+        const double bridgeAngle = rack.command(a.speed, a.steer);
         std::ostringstream out;
-        out << "{\"speed\":" << a.speed << ",\"steering\":" << a.steer
+        out << "{\"speed\":" << a.speed << ",\"steering\":" << bridgeAngle
             << ",\"reset\":" << (reset ? "true" : "false") << ",\"state\":" << state << "}\n";
         auto data = out.str();
         transfer(data.data(), data.size(), true);

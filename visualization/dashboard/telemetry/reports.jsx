@@ -70,7 +70,8 @@ export function Library({ all, opened, open, comparing, cancel }) {
       <div className="filters">
         {['All runs', ...new Set(all.map((r) => r.group))].map((g) => (
           <button key={g} className={group === g ? 'active' : ''} onClick={() => setGroup(g)}>
-            {g} <span>{g === 'All runs' ? all.length : all.filter((r) => r.group === g).length}</span>
+            {g}{' '}
+            <span>{g === 'All runs' ? all.length : all.filter((r) => r.group === g).length}</span>
           </button>
         ))}
       </div>
@@ -154,9 +155,9 @@ export function Library({ all, opened, open, comparing, cancel }) {
         {!match.length && <div className="empty">No matching runs. Try clearing a filter.</div>}
       </div>
       <p className="note">
-        Arrival requires a declared stop, speed under 0.05 m/s, no recorded contact and a true position
-        within 1.5 m of the goal. A missed goal is a declared stop outside tolerance. Stereo replays and
-        startup checks have no driving score.
+        Arrival requires a declared stop, speed under 0.05 m/s, no recorded contact and a true
+        position within 1.5 m of the goal. A missed goal is a declared stop outside tolerance.
+        Stereo replays and startup checks have no driving score.
       </p>
     </>
   )
@@ -177,6 +178,9 @@ function Group({ title, desc, children, action }) {
 const passed = (group) => group.filter((r) => r.outcome === 'Arrived').length
 const policyTrials = policy.filter((p) => p.forecast === '5 s forecast' && p.policy === 'learned')
 const nat = runs.filter((r) => r.group === 'Gazebo' && !r.check && r.dest === 0)
+const current = runs
+  .filter((r) => ['farm_cpu', 'fuel_cpu', 'alder', 'lake_cpu', 'north_cpu'].includes(r.handling))
+  .sort((a, b) => a.dest - b.dest)
 const baseline = runs.filter((r) => r.summary.profile === 'learned')
 const drop = runs.find((r) => r.label === 'Blank stereo pair')
 const vision = runs.filter((r) => r.group === 'Vision')
@@ -184,13 +188,68 @@ const association = runs.find((r) => r.label === 'Range gate')
 const original = mapTests.find((r) => r.dest === 1)
 const audited = runs.find((r) => r.label === 'Decision trace')
 const signal = runs.find((r) => r.video === 'highlands_fuel')
+function Handling({ open, code, before, time, title, action }) {
+  const drive = runs.find((r) => r.handling === code)
+  const a = before.summary,
+    b = drive.summary
+  return (
+    <Group
+      title={title}
+      desc={
+        drive.group +
+        ' · Seed 41 · ' +
+        before.outcome +
+        ' → ' +
+        drive.outcome +
+        (code === 'alder_gazebo'
+          ? '. At 24 s the light turns green. Open Decisions to see how the controller limits the voted speed for the bend'
+          : '') +
+        (code === 'lake_cpu'
+          ? '. Both traffic yielding and the driver’s memory of stopped cars changed'
+          : '') +
+        '. Solid lines show the update. Dashed lines show the previous drive at the same elapsed time.'
+      }
+      action={
+        <button className="btn primary" onClick={() => open(drive, time, before)}>
+          {action}
+          <ArrowUpRight />
+        </button>
+      }
+    >
+      <div className="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Run</th>
+              <th>Peak lateral error</th>
+              <th>RMS lateral error</th>
+              <th>Peak steering request</th>
+              <th>Goal error</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[a, b].map((s, i) => (
+              <tr key={i}>
+                <td>{i ? 'Updated' : 'Previous'}</td>
+                <td>{fmt(s.peak_cross_track_m)} m</td>
+                <td>{fmt(s.rms_cross_track_m)} m</td>
+                <td>{fmt(s.peak_request_deg, 1)}°</td>
+                <td>{fmt(s.goal_error_m)} m</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Group>
+  )
+}
 export function Reports({ open, pair }) {
   const [type, setType] = useState('Route tests')
   const [scenario, setScenario] = useState('All scenarios')
   const subset = policy.filter((p) => scenario === 'All scenarios' || scenario === p.scenario)
   const pages = ['Route tests', 'Stereo vision', 'Policy trials', 'Short drives']
   const scores = [
-    [Flag, 'Configurable routes', passed(mapTests), mapTests.length, 0],
+    [Flag, 'Current Cedar tests', passed(current), current.length, 0],
     [Route, 'Native farm drives', passed(nat), nat.length, 0],
     [Camera, 'Short camera drives', passed(baseline), baseline.length, 3],
     [
@@ -234,8 +293,81 @@ export function Reports({ open, pair }) {
       </div>
       {type === pages[0] && (
         <>
+          <Handling
+            open={open}
+            code="farm"
+            before={audited}
+            time={102}
+            title="Foxglove Farm · straight-line steering"
+            action="Compare steering"
+          />
+          <Handling
+            open={open}
+            code="alder"
+            before={runs.find((r) => r.handling === 'alder_before')}
+            time={425}
+            title="Alder Village · turns and roundabout"
+            action="Compare turns"
+          />
           <Group
-            title="Foxglove Farm · inside the controller"
+            title="Cedar Valley · camera drives"
+            desc="CPU simulator with traffic, seed 41. Select a trip to inspect the route. The road threshold counts frames more than 3.65 m from the nearest road centerline, including at junctions."
+          >
+            <div className="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    {[
+                      'Destination',
+                      'Outcome',
+                      'Peak lateral error',
+                      'Goal error',
+                      'Contact',
+                      'Over threshold',
+                      'Duration',
+                    ].map((s) => (
+                      <th key={s}>{s}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {current.map((r) => (
+                    <tr key={r.id} onClick={() => open(r, 0)}>
+                      <td>
+                        <button>{r.title}</button>
+                      </td>
+                      <td>
+                        <span className={'pill ' + r.color}>{r.outcome}</span>
+                      </td>
+                      <td>{fmt(r.summary.peak_cross_track_m)} m</td>
+                      <td>{fmt(r.miss)} m</td>
+                      <td>{r.summary.contact ? 'Yes' : 'No'}</td>
+                      <td>{r.summary.offroad_frames} frames</td>
+                      <td>{fmt(r.time, 1)} s</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Group>
+          <Handling
+            open={open}
+            code="alder_gazebo"
+            before={runs.find((r) => r.handling === 'alder_gazebo_before')}
+            time={240}
+            title="Alder Village · Highlands in Gazebo"
+            action="Inspect Gazebo drive"
+          />
+          <Handling
+            open={open}
+            code="lake_cpu"
+            before={runs.find((r) => r.handling === 'lake_blocked')}
+            time={656}
+            title="Lake Haven · junction traffic"
+            action="Compare junctions"
+          />
+          <Group
+            title="Foxglove Farm · previous controller"
             desc="The supervisor reduced the speed proposal on 12 frames near the goal. Follow the votes, estimated position and steering target through the final stop. Gazebo measured a 1.46 m miss, within the 1.5 m tolerance."
             action={
               <button className="btn primary" onClick={() => open(audited, 103)}>
@@ -259,7 +391,7 @@ export function Reports({ open, pair }) {
             }
           />
           <Group
-            title="How far did the car get?"
+            title="How far did the earlier build get?"
             desc="CPU camera simulation · map update · seed 41 · 100 s budget. Bars show the furthest projection along the planned route. Select a row to replay."
             action={
               <button
@@ -352,11 +484,17 @@ export function Reports({ open, pair }) {
               <table>
                 <thead>
                   <tr>
-                    {['Map', 'Recording', 'Time', 'Goal error', 'Pose RMSE', 'Mean frame time', ''].map(
-                      (t) => (
-                        <th key={t}>{t}</th>
-                      ),
-                    )}
+                    {[
+                      'Map',
+                      'Recording',
+                      'Time',
+                      'Goal error',
+                      'Pose RMSE',
+                      'Mean frame time',
+                      '',
+                    ].map((t) => (
+                      <th key={t}>{t}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
@@ -458,8 +596,8 @@ export function Reports({ open, pair }) {
                     {r.label}
                     <strong>{r.frames.filter((f) => f.tracks > 1).length} duplicate frames</strong>
                     <span>
-                      {r.rows.filter((row) => row.car_error >= 0).length} / {r.frames.length} with a car
-                      · {fmt(r.summary.car_median_m, 3)} m median error
+                      {r.rows.filter((row) => row.car_error >= 0).length} / {r.frames.length} with a
+                      car · {fmt(r.summary.car_median_m, 3)} m median error
                     </span>
                   </button>
                 ))}
@@ -482,7 +620,8 @@ export function Reports({ open, pair }) {
                   <div key={key}>
                     {key}
                     <strong>
-                      {subset.filter((f) => f.fixture === f.classification).length} / {subset.length}
+                      {subset.filter((f) => f.fixture === f.classification).length} /{' '}
+                      {subset.length}
                     </strong>
                   </div>
                 )

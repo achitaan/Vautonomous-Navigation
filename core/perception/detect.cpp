@@ -178,6 +178,13 @@ void readSign(const Image &image, const Blob &b, const StereoFrame &s, const Pos
             kind = b.color == Red ? "red" : b.color == Green ? "green" : "yellow";
             depth = f * .34 / b.height();
             double lampHeight = kind == "red" ? 2.43 : kind == "yellow" ? 2.05 : 1.67;
+            // On a curve a distant STOP sign can occupy a few red pixels
+            // against a dark background. At the range implied by a lens
+            // that would put the lamp almost level with the optical axis.
+            // Leave ample margin for grades, suspension and pixel rounding.
+            double apparentHeight = (image.h * .5 - b.y()) * depth / f;
+            if (apparentHeight < .30 * lampHeight)
+                return;
             double yDepth = f * lampHeight / std::max(1., image.h * .5 - b.y());
             if (std::abs(yDepth - depth) < depth * .35)
                 depth = .65 * yDepth + .35 * depth;

@@ -1,0 +1,22 @@
+{
+  "map": "Cedar Valley",
+  "destination": "Valley Fuel",
+  "goal": 1,
+  "simulator": "CPU",
+  "policy": "Imitation",
+  "frames": 403,
+  "sim_s": 40.2,
+  "tracking": 403,
+  "lane_matches": 250,
+  "peak_cross_track_m": 0.05844,
+  "rms_cross_track_m": 0.02905831024923753,
+  "peak_road_center_m": 1.85662,
+  "offroad_frames": 0,
+  "peak_request_deg": 1.65585,
+  "xy_rmse_m": 0.09292470764184606,
+  "goal_error_m": 0.41628855377010276,
+  "final_speed_mps": 0.0,
+  "final_reason": "at destination",
+  "contact": false,
+  "success": true
+}
