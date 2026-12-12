@@ -1,0 +1,60 @@
+\section{Camera localization and perception}
+\label{sec:vision-replay}
+
+We isolated the camera pipeline from the controller by replaying a fixed
+65\,m drive along the southern road of the CPU valley renderer (seed 41).
+The rear axle moved from $(-100,-81.8)$ to $(-35,-81.8)$\,m in 164 exposures
+at 10\,Hz of simulated time. Steps were 0.4\,m except for the final 0.2\,m.
+Each run initialized a new estimator with the same launch pose. The renderer
+and scorer used the scripted trajectory. The estimator received only images,
+camera calibration and frame indices. Commands from the deterministic
+driver were recorded without affecting the trajectory.
+
+The front cameras had a 0.40\,m baseline and $90^\circ$ horizontal field of
+view. We halved both image dimensions for Visual-SLAM's \texttt{SharedSlam}
+and retained the original RGB images for classification. The tracker used
+500 SIFT features and stereo block matching. We disabled bundle adjustment
+and loop closure so historical camera poses remained fixed during grid
+fusion. We applied the camera mounting transform before comparing estimated
+rear-axle positions directly to the reference in the horizontal plane.
+The reported errors use valid estimates without trajectory alignment.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Camera replay results. Width is the input width per eye in pixels.
+The last two columns give median and 95th percentile perception latency.}
+\label{tab:stereo-replays}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Scene & Width & Valid & RMSE (m) & End (m) & Med. (ms) & P95 (ms) \\
+\midrule
+Clear & 960 & 164/164 & 0.141 & 0.147 & 73.6 & 164.3 \\
+Clear & 640 & 164/164 & 0.179 & 0.376 & 55.5 & 108.9 \\
+Oncoming car & 960 & 164/164 & 0.124 & 0.192 & 97.7 & 178.9 \\
+Blank pair & 960 & 163/164 & 0.141 & 0.136 & 77.2 & 124.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The traffic run added one oncoming car travelling at 4\,m/s in the opposite
+lane. In 140 frames with a reported car, median nearest-track center error
+was 0.40\,m. Nineteen frames had multiple tracks despite just one actor,
+so this score understates association errors. The static grid exported no
+occupied samples in the unobstructed 25\,m by 2.16\,m driving corridor.
+In the dropout run we blanked the front pair at frame 80. The system
+withheld the observation and requested a stop, then regained tracking on
+the next pair.
+
+A separate renderer check showed one isolated target at each of six ranges
+from 6 to 24\,m. The image rules correctly classified all 60 fixtures
+covering three signal phases, four sign types, a car, a pedestrian and a
+barrier. These checks used the renderer's fixed colors and fonts. They do
+not measure generalization to other materials, weather, or occlusion.
+
+Wall times on a shared four-vCPU host include socket transfers, SLAM,
+detections, tracking and grid fusion. They exclude the first exposure,
+rendering, preview encoding and driving decisions. Latency tails exceed
+the 100\,ms simulation interval. The short, straight route does not test
+drift on long circuits or steep grades. The per-frame traces are in
+\texttt{results/vision/}.
