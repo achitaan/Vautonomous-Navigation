@@ -113,3 +113,21 @@ for path in runs:
             assert int(r["collision"]) == snap["collision"]
             assert round(math.degrees(snap["command_steer"]), 5) == float(r["steer_request_deg"])
 print(f"Verified {len(runs)} handling tests against their saved frames.")
+
+# Reproduce the worked example in learning/README.md from the archived
+# observation. The controller logged positions and headings to four decimals.
+with gzip.open(root / "handling/alder_gazebo/snapshots.jsonl.gz", "rt") as stream:
+    sample = next(s for s in map(json.loads, stream) if s["frame"] == 241)
+decision = sample["decision"]
+assert sample["time"] == 24 and any(s["kind"] == "green" for s in sample["signs"])
+assert decision["votes"]["CRUISE"] == 9 and decision["votes"]["CAUTION"] == 4
+assert decision["splits"]["curvature_inv_m"] == 0 and decision["requested"] == 8
+assert sample["veto"] and sample["reason"] == "corner speed"
+cap = math.sqrt(3 / decision["inputs"]["curvature_inv_m"])
+assert math.isclose(sample["target"], cap, abs_tol=.002)
+pose = sample["estimate"]
+dx, dy = decision["aim"][0] - pose["x"], decision["aim"][1] - pose["y"]
+offset = dy * math.cos(pose["yaw"]) - dx * math.sin(pose["yaw"])
+angle = math.atan2(2 * 2.4 * offset, dx * dx + dy * dy)
+assert math.isclose(angle, sample["command_steer"], abs_tol=.00025)
+print("Verified the speed cap and steering request in the green-light example.")

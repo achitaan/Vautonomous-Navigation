@@ -41,16 +41,24 @@ const server = createServer(async (req, res) => {
     if (process.env.VD_LAB === '1' && !replay && /^\/chase\/\d{1,18}\.jpg$/.test(file)) {
       // ROS delivers the independent spectator asynchronously. Never substitute a
       // different exposure if JPEG encoding finishes after the stereo controller.
-      for (let attempt = 0; attempt < 20; attempt++) {
+      // Match drive.py's 12 s timeout for frames in the ten-image ROS
+      // window. The browser cancels pending requests as its view advances.
+      const stamp = Number(file.slice('/chase/'.length, -4))
+      const deadline = performance.now() + 12000
+      let retry = 20
+      while (!res.destroyed) {
         try {
           const image = await readFile('build/gazebo' + file)
           return res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(image)
         } catch (err) {
           if (err.code !== 'ENOENT') throw err
-          await delay(20)
+          if (performance.now() >= deadline || !recentFrames.slice(-10).some(f => f.stamp === stamp)) break
+          await delay(retry)
+          retry = Math.min(retry * 2, 160)
         }
       }
-      return res.writeHead(404).end()
+      if (!res.destroyed) res.writeHead(404).end()
+      return
     }
     if (file === '/world.json')
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end(world)
@@ -155,10 +163,10 @@ server.listen(port, '127.0.0.1', async () => {
   createInterface({ input: child.stdout }).on('line', (line) => {
     latest = line
     if (process.env.VD_LAB === '1') {
-      const { frame } = JSON.parse(line)
+      const { frame, camera_ns: stamp } = JSON.parse(line)
       if (frame === 1) recentFrames.length = 0
       if (recentFrames.at(-1)?.frame === frame) recentFrames.pop()
-      recentFrames.push({ frame, line })
+      recentFrames.push({ frame, stamp, line })
       if (recentFrames.length > 3600) recentFrames.shift()
     }
     publish(line)

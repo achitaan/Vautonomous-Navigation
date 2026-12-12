@@ -36,7 +36,7 @@ with sync_playwright() as p:
     expect(page.locator(".map")).to_have_count(2)
     button("Chase camera").click()
     page.locator("nav button").filter(has_text="Run library").click()
-    expect(page.locator("tbody tr")).to_have_count(90)
+    expect(page.locator("tbody tr")).to_have_count(91)
     page.get_by_label("Search runs").fill("Valley Fuel")
     page.get_by_label("Outcome").select_option("Timed out")
     page.locator("tbody tr").filter(has_text="Signal trial").click()

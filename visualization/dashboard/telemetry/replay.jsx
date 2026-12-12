@@ -233,6 +233,7 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
     if (live) setView(section === 'Visual SLAM' ? 'Left camera' : 'Chase camera')
   }
   const [view, setView] = useState('Chase camera'),
+    [chase, setChase] = useState(null),
     [missing, setMissing] = useState(false)
   const [cursor, setIndex] = useState(startFrame ?? (run.video ? 17 : 0)),
     index = live ? run.frames.length - 1 : cursor,
@@ -402,6 +403,7 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
           <div className="camera panel">
             {live ? (
               <img
+                key={view}
                 alt={view}
                 src={
                   view === 'Chase camera'
@@ -409,7 +411,15 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
                     : '/' + view.split(' ')[0].toLowerCase() + '.jpg?stamp=' + f.q.camera_ns
                 }
                 onError={() => setMissing(true)}
-                onLoad={() => setMissing(false)}
+                onLoad={({ currentTarget }) => {
+                  setMissing(false)
+                  if (view !== 'Chase camera') return
+                  // The browser may still be displaying a previous exposure.
+                  // Label only the image it has actually decoded.
+                  const stamp = Number(currentTarget.currentSrc.split('/').pop().slice(0, -4))
+                  const sample = run.frames.findLast((p) => p.q.camera_ns === stamp)
+                  if (sample) setChase({ stamp, frame: sample.q.frame })
+                }}
               />
             ) : (
               <img
@@ -464,6 +474,16 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
               <div>
                 {fmt(f.v, 1)} <small>km/h</small>
               </div>
+              {live && view === 'Chase camera' && !missing && (
+                <span
+                  aria-label="Displayed camera frame"
+                  className={chase && f.q.frame - chase.frame > 1 ? 'late' : ''}
+                >
+                  {chase && chase.stamp >= run.frames[0].q.camera_ns
+                    ? 'Camera · ' + chase.frame
+                    : 'Loading camera'}
+                </span>
+              )}
               <span>
                 <i />
                 {titleFor(f.mode)}

@@ -33,6 +33,20 @@ with sync_playwright() as p:
             return img && img.complete && img.naturalWidth > 0
         }""")
 
+    def chase_matches(sample):
+        # A completed image can still be the previous exposure while Gazebo
+        # catches up. Check both the decoded source and the on-screen label.
+        page.wait_for_function(
+            """stamp => {
+                const img = document.querySelector('.camera img')
+                return img && img.complete && img.naturalWidth > 0 &&
+                    img.currentSrc.endsWith('/chase/' + stamp + '.jpg')
+            }""", arg=sample["camera_ns"], timeout=15000
+        )
+        expect(page.get_by_label("Displayed camera frame")).to_have_text(
+            f'Camera · {sample["frame"]}'
+        )
+
     expect(frame()).to_contain_text("Frame 1", timeout=30000)
     loaded()
     for view in ["Left camera", "Right camera", "Depth preview", "Chase camera"]:
@@ -49,6 +63,7 @@ with sync_playwright() as p:
     button("Step").click()
     expect(frame()).to_contain_text("Frame 2", timeout=20000)
     sample = page.request.get(page.url.replace("/lab", "/state")).json()
+    chase_matches(sample)
     audit = sample["decision"]
     assert sum(audit["votes"].values()) == 13 and len(audit["inputs"]) == 18
     assert audit["length"] > 64 and sample["slam"]["depth"] > 0
@@ -84,6 +99,7 @@ with sync_playwright() as p:
     button("Decisions").click()
     expect(page.locator(".pill")).to_have_text("Arrived", timeout=180000)
     expect(button("Start drive")).to_be_visible(timeout=12000)
+    chase_matches(page.request.get(page.url.replace("/lab", "/state")).json())
     print(page.locator(".summary").inner_text(), frame().inner_text(), flush=True)
     page.screenshot(path=str(root / "build/highlands-finish.png"), full_page=True)
     button("Save replay").click()

@@ -32,6 +32,17 @@ A rule-based driver selects a maneuver and a speed in m/s by considering road cu
 
 The final model has seven maneuver labels. A wait command forces zero target speed. The tactical model does not steer, change lanes, or learn from rewards. Reinforcement learning remains future work.
 
+## How the car handled a green light
+
+Open **Results → Inspect Gazebo drive** in the telemetry viewer. [Frame 241 of the Alder Village drive](../results/handling/alder_gazebo/trace.csv) shows the car stationary at a light that turned green at 24.0 seconds. The [full recording](../results/handling/alder_gazebo/snapshots.jsonl.gz) contains the inputs and votes.
+
+1. The route placed the next junction 14.1 m ahead. The cameras supported 27.3 m of visibility. The driver had no active red-light constraint and no tracked vehicle ahead.
+2. The [decision forest](../core/driving/policy.cpp) voted nine to cruise and four for caution. The nine winning trees proposed an average of 8.0 m/s (28.8 km/h). None of their decision paths tested curvature on this frame. The expert reference in the viewer is a separate comparison.
+3. The [speed supervisor](../core/driving/driver.cpp) checked the upcoming bend independently. The route curvature was about 0.1062 per metre. To limit lateral acceleration to 3 m/s², it capped speed at `sqrt(3 / 0.1062)`, about 5.315 m/s (19.1 km/h). This is the target speed. It takes time to accelerate from rest.
+4. The [route planner](../core/driving/route.cpp) had already chosen the lane. The steering controller aimed 2.8 m ahead on the straight approach and requested a front-wheel angle of 0.44°. The sharper part of the bend was still ahead.
+
+The same trained weights remain in use when the destination changes. The planner recalculates the route on the selected map, and each new stereo pair updates the observations feeding the next decision.
+
 ## Motion and safety
 
 The planner offsets two-way road centerlines into right-hand lanes, respects one-way links, projects start and goal onto lanes, and searches a directed graph with Dijkstra's algorithm. Cubic connectors smooth turns. Repeated barrier detections can remove a blocked downstream link while a forward alternative remains reachable. A car already committed to a blocked link waits.

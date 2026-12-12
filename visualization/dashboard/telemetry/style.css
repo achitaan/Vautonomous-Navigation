@@ -400,6 +400,10 @@ td,
   font-size: 16px;
   letter-spacing: 0;
 }
+.camerahud .late {
+  color: #ffca85;
+  border-color: #f0ad66;
+}
 .camerahud i,
 .dot {
   background: var(--mint);

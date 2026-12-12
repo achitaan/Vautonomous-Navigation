@@ -125,6 +125,7 @@ def build():
         )
     for code, key, label in [
         ("farm", "highlands", "Steering update"),
+        ("farm_early", "highlands", "Early steering test"),
         ("alder", "cedar", "Turn update"),
         ("alder_before", "cedar", "Before turn update"),
         ("farm_cpu", "cedar", "Lane alignment"),
