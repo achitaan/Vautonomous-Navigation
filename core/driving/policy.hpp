@@ -37,6 +37,8 @@ class Forest {
   public:
     bool empty() const { return trees.empty(); }
     Decision predict(const Features &x) const;
+    Decision predict(const Features &x, std::array<int, COUNT> &votes,
+                     std::array<int, attributes.size()> &winningSplits) const;
     void fit(const std::vector<Sample> &rows, std::uint32_t seed);
     void save(const std::string &filename) const;
     void load(const std::string &filename);

@@ -188,7 +188,21 @@ function App() {
           <Library {...{ all, opened: run, open, comparing }} cancel={() => navigate('Replay')} />
         )}
         {page === 'Results' && (
-          <Reports open={open} pair={(a, b) => open(a, Math.min(245, a.frames.length - 1), b)} />
+          <Reports
+            open={open}
+            pair={(a, b) =>
+              open(
+                a,
+                a.group === 'Vision'
+                  ? Math.max(
+                      0,
+                      b.frames.findIndex((f) => f.tracks > 1),
+                    )
+                  : Math.min(245, a.frames.length - 1),
+                b,
+              )
+            }
+          />
         )}
       </main>
     </>

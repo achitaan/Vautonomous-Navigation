@@ -10,7 +10,7 @@ columns = ["run", "frames", "valid", "rmse_m", "end_m", "max_m", "max_yaw_deg",
            "lane_frames", "vision_med_ms", "vision_p95_ms", "render_med_ms",
            "cold_vision_ms", "car_median_m", "premature_halts"]
 summary = []
-for name in ("clear960", "clear640", "traffic960", "dropout960"):
+for name in sys.argv[2:] or ("clear960", "clear640", "traffic960", "dropout960"):
     with (root/(name+".csv")).open() as stream:
         rows = list(csv.DictReader(stream))
     valid = [r for r in rows if r["valid"]=="1"]

@@ -1,0 +1,39 @@
+\section{Inspecting a driving decision}
+
+We repeated the Highlands farm run with a revised association algorithm
+and a per-frame record of the decision process. The console logged the 18
+policy inputs, each maneuver's vote count, the speed proposal, the final
+target, local candidate clearances and the steering aim point. The telemetry
+is generated after each decision. Changing the display does not change the
+policy.
+
+\paragraph{A specific decision.}
+At 6.0\,s the estimator reported 103 pose inliers among 500 keypoints and
+291 valid stereo depths. Eleven trees voted to cruise, one to approach the
+destination and one to exercise caution. The mean speed prediction from
+the eleven winning trees was 28.8\,km/h. The supervisor accepted that
+speed. The final steering request was about $-4.3^\circ$. Split counts in
+the display measure how often the winning trees tested each input.
+Correlated inputs and repeated splits prevent interpreting these counts
+as causal contributions.
+
+\chart{1}{figures/inspection.pdf}{Left, the requested and applied targets separated during the final approach. Right, the number of tracks for one oncoming vehicle in two fixed-motion replays. The ego vehicle followed the same scripted motion in those two replays.}
+
+\paragraph{What the trace exposed.}
+The supervisor reduced the request on 12 frames beginning at 10.3\,s.
+The controller stopped 1.46\,m from the surveyed goal, just inside the
+1.5\,m criterion. The final estimated and measured positions differed by
+1.78\,m. All 117 poses passed tracking checks. Horizontal RMSE was
+1.11\,m and the sampled checks registered no contact. Valid tracking did
+not ensure accurate localization.
+
+\paragraph{Track association.}
+The revised tracker assigns nearer matches first, accounts for increasing
+longitudinal uncertainty with depth, and removes stale predictions that
+overlap fresh observations. Repeated sightings of free space can retire a
+missed track. Missing disparity alone cannot. In the single-car replay,
+frames with multiple tracks fell from 19 to zero. Both versions detected
+the car on 140 of 164 frames. Median center error on detected frames
+changed from 0.404 to 0.395\,m. This test cannot rule out merging two
+distinct vehicles in heavier traffic. Earlier trials retain their original
+measurements.

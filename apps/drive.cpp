@@ -1,6 +1,7 @@
 #include "core/driving/driver.hpp"
 #include "core/perception/vision.hpp"
 #include "gazebo.hpp"
+#include "inspector.hpp"
 #include "native.hpp"
 #include "simulation/camera.hpp"
 #include <algorithm>
@@ -180,7 +181,8 @@ struct Episode {
         if (!opt.traffic)
             traffic.actors.clear();
     }
-    string snapshot(const Controls &c, const Options &opt, bool detail = true) const {
+    string snapshot(const Controls &c, const Options &opt, bool detail = true,
+                    const Driver *controller = nullptr) const {
         ostringstream s;
         s << fixed << setprecision(4) << "{\"frame\":" << index << ",\"time\":" << time << ",\"ego\":{";
         poseFields(s, car.pose);
@@ -213,7 +215,8 @@ struct Episode {
             sep = true;
             s << "{\"id\":" << t.id << ",\"kind\":" << quoted(t.kind) << ",\"x\":" << t.x
               << ",\"y\":" << t.y << ",\"vx\":" << t.vx << ",\"vy\":" << t.vy
-              << ",\"confidence\":" << t.confidence << '}';
+              << ",\"confidence\":" << t.confidence << ",\"age\":" << t.age << ",\"hits\":" << t.hits
+              << ",\"radius\":" << t.radius << '}';
         }
         s << "],\"signs\":[";
         sep = false;
@@ -229,6 +232,8 @@ struct Episode {
         points(s, a.plan);
         s << ",\"occupied\":";
         points(s, obs.occupied);
+        if (index > 0 && controller)
+            writeInspector(s, obs, a, (c.manual || c.emergency) ? nullptr : controller);
         if (detail) {
             s << ",\"landmarks\":";
             points(s, landmarks);
@@ -266,7 +271,7 @@ int main(int argc, char **argv) try {
     Episode e(world, opt);
     const Pose start = e.car.pose;
     auto publish = [&]() {
-        auto state = e.snapshot(c, opt, interactive);
+        auto state = e.snapshot(c, opt, interactive, &driver);
         if (native)
             native->publish(state);
         cout << state << '\n' << flush;

@@ -1,0 +1,14 @@
+{
+  "map": "Cedar Highlands",
+  "destination": "Foxglove Farm",
+  "goal": 0,
+  "frames": 117,
+  "tracking": 117,
+  "sim_s": 11.6,
+  "wall_mean_ms": 746.6175264957265,
+  "xy_rmse_m": 1.1110738193528282,
+  "goal_error_m": 1.4640710399430756,
+  "final_speed_mps": 0.0077,
+  "contact": false,
+  "success": true
+}

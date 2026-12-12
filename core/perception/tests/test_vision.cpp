@@ -99,6 +99,73 @@ void models() {
     check(o.occupied.empty(), "stale cells expire");
 }
 
+void sceneMemory() {
+    StereoFrame unknown;
+    unknown.w = 480;
+    unknown.h = 270;
+    unknown.disparity.assign(unknown.w * unknown.h, -1);
+    StereoFrame wall = unknown;
+    for (int v = 120; v < 165; ++v)
+        for (int u = 180; u < 300; ++u)
+            wall.disparity[v * wall.w + u] = 12;
+    StereoFrame road = unknown;
+    // A visible stretch of ground behind the previously observed surface.
+    for (int u = 100; u < 380; u++)
+        road.disparity[155 * road.w + u] = 6.4;
+    World world;
+    auto step = [&](double time, const StereoFrame &frame, const Detections &d) {
+        Observation o;
+        o.time = time;
+        world.update(o, frame, d);
+        return o;
+    };
+    Detections sightings;
+    sightings.objects = {{0, "car", 10, 0, 0, 0, 1, .9},
+                         {0, "car", 10.3, .2, 0, 0, 1, .68},
+                         {0, "car", 10, 3.6, 0, 0, 1, .8}};
+    auto first = step(0, unknown, sightings);
+    check(first.tracks.size() == 2, "suppress duplicate camera sightings but keep adjacent lane");
+    check(first.tracks[0].hits == 1 && first.tracks[0].age == 0, "first sighting");
+    int id = first.tracks[0].id;
+    sightings.objects = {{0, "car", 10.3, 3.6}, {0, "car", 10.3, 0}};
+    auto second = step(.1, unknown, sightings);
+    check(second.tracks[0].id == id && second.tracks[0].hits == 2 && std::abs(second.tracks[0].y) < .25,
+          "associate independent of detector order");
+    auto hidden = step(.3, unknown, {});
+    check(hidden.tracks.size() == 2 && std::abs(hidden.tracks[0].age - .2) < 1e-6 &&
+              hidden.tracks[0].hits == 2 && hidden.tracks[0].confidence < second.tracks[0].confidence,
+          "occlusion ages prediction without increasing support");
+    auto back = step(.4, unknown, sightings);
+    check(back.tracks[0].id == id && back.tracks[0].age == 0 && back.tracks[0].hits == 3, "reacquire");
+    check(step(.5, road, {}).tracks.size() == 2, "one clear frame cannot retire a track");
+    check(step(.6, road, {}).tracks.empty(), "positive free-space contradiction retires ghosts");
+
+    step(1, wall, {});
+    check(step(1.1, wall, {}).occupied.size() > 0, "wall confirmed");
+    Detections moving;
+    moving.movingColumns.assign(480, true);
+    moving.movingDepth.assign(480, 4.);
+    step(1.2, road, moving);
+    auto occluded = step(1.3, road, moving);
+    check(!occluded.occupied.empty() && occluded.visible < 7,
+          "occluded wall retained behind moving car");
+    step(1.4, road, {});
+    check(step(1.5, road, {}).occupied.empty(), "clear corridor retires old wall");
+    step(2, wall, {});
+    check(step(3, wall, {}).occupied.empty(), "separated single hits are not corroboration");
+    Detections blip;
+    blip.objects = {{0, "person", 15, 2}};
+    step(4, unknown, blip);
+    check(step(4.3, unknown, {}).tracks.empty(), "single-frame false positive expires quickly");
+    Detections rear;
+    rear.objects = {{0, "car", -37, 3.5}};
+    int behind = step(5, unknown, rear).tracks.at(0).id;
+    rear.objects[0].x = -45;
+    auto distant = step(5.1, unknown, rear);
+    check(distant.tracks.size() == 1 && distant.tracks[0].id == behind && distant.tracks[0].hits == 2,
+          "one pixel of rear-camera range quantization preserves the track");
+}
+
 // A rectified random-dot stereogram with 6 m range. A blank pair induces
 // loss without supplying a pose or depth image to the estimator.
 Frame makeFrame() {
@@ -124,6 +191,7 @@ void worker(const char *python, const char *root, const char *runtime) {
     Pose start{2, -3, .1};
     auto first = vision.process(f, start);
     check(first.valid && !vision.landmarks().empty(), "stereo initialization");
+    check(first.features > 0 && first.supported >= 30, "SLAM initialization diagnostics");
     bool rejected = false;
     try {
         vision.process(f, start);
@@ -135,6 +203,7 @@ void worker(const char *python, const char *root, const char *runtime) {
     second.time = .1;
     auto again = vision.process(second, Pose{300, 700, .6});
     check(again.valid && std::abs(again.ego.x - start.x) < .05, "start pose is not live odometry");
+    check(again.inliers > 0, "tracking diagnostics");
     second.time = .2;
     second.left.assign(second.left.size(), 0);
     second.right.assign(second.right.size(), 0);
@@ -150,6 +219,7 @@ void worker(const char *python, const char *root, const char *runtime) {
 
 int main(int argc, char **argv) {
     models();
+    sceneMemory();
     if (argc == 4)
         worker(argv[1], argv[2], argv[3]);
     std::cout << "Perception tests passed" << std::endl;

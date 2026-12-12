@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright, expect
 root = Path(__file__).resolve().parents[1]
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=shutil.which("chromium"), headless=True)
-    page = browser.new_page(viewport={"width": 1440, "height": 960})
+    page = browser.new_page(viewport={"width": 1440, "height": 1150})
     errors = []
     page.on(
         "response",
@@ -44,11 +44,38 @@ with sync_playwright() as p:
     expect(page.locator("h1")).to_have_text("Foxglove Farm")
     button("Step").click()
     expect(frame()).to_contain_text("Frame 2", timeout=20000)
+    sample = page.request.get(page.url.replace("/lab", "/state")).json()
+    audit = sample["decision"]
+    assert sum(audit["votes"].values()) == 13 and len(audit["inputs"]) == 18
+    assert audit["length"] > 64 and sample["slam"]["depth"] > 0
+    expect(page.locator(".ballot")).to_contain_text("/13")
+    page.locator(".trace summary").click()
+    expect(page.locator(".tracelist > div")).to_have_count(18)
+    page.locator(".trace summary").click()
+    button("Visual SLAM").click()
+    expect(page.locator(".inspectionGrid")).to_contain_text(
+        str(sample["slam"]["inliers"])
+    )
+    loaded()
+    button("Pathfinding").click()
+    expect(page.locator(".choices > div")).to_have_count(6)
+    expect(page.locator(".choices .best")).to_have_count(1)
+    button("Perception").click()
+    expect(page.locator(".inspectionGrid")).to_contain_text("Occupied samples")
+    button("Decisions").click()
     button("Start drive").click()
     expect(button("Pause")).to_be_visible(timeout=12000)
     expect(frame()).to_contain_text("00:06.", timeout=160000)
     loaded()
     page.screenshot(path=str(root / "build/highlands-live.png"))
+    button("Pathfinding").click()
+    page.screenshot(path=str(root / "build/highlands-plan.png"))
+    button("Perception").click()
+    page.screenshot(path=str(root / "build/highlands-perception.png"))
+    button("Visual SLAM").click()
+    loaded()
+    page.screenshot(path=str(root / "build/highlands-slam.png"))
+    button("Decisions").click()
     expect(page.locator(".pill")).to_have_text("Arrived", timeout=180000)
     expect(button("Start drive")).to_be_visible(timeout=12000)
     print(page.locator(".summary").inner_text(), frame().inner_text(), flush=True)

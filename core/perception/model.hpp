@@ -19,6 +19,7 @@ struct Detections {
     std::vector<Track> objects;
     std::vector<Sign> signs;
     std::vector<bool> movingColumns;
+    std::vector<float> movingDepth; // nearest detected moving surface per stereo column
 };
 Detections detect(const Frame &, const StereoFrame &, const Pose &);
 
@@ -26,11 +27,11 @@ class World {
     struct Target {
         Track state;
         double last;
-        int hits;
+        int clearFrames = 0;
     };
     struct Cell {
         int x{}, y{};
-        double seen = -1e9;
+        double seen = -1e9, lastHit = -1e9;
         float odds{}, before{};
         bool occupied{};
     };
@@ -39,6 +40,7 @@ class World {
     std::vector<Target> targets;
     int nextId = 1;
     Cell &cell(int x, int y);
+    void track(Observation &, const Detections &, const std::vector<double> &);
     void ray(Point a, Point b, double time, bool obstacle);
 
   public:

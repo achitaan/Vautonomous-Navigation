@@ -182,6 +182,7 @@ const drop = runs.find((r) => r.label === 'Blank stereo pair')
 const vision = runs.filter((r) => r.group === 'Vision')
 const association = runs.find((r) => r.label === 'Range gate')
 const original = mapTests.find((r) => r.dest === 1)
+const audited = runs.find((r) => r.label === 'Decision trace')
 const signal = runs.find((r) => r.video === 'highlands_fuel')
 export function Reports({ open, pair }) {
   const [type, setType] = useState('Route tests')
@@ -233,6 +234,16 @@ export function Reports({ open, pair }) {
       </div>
       {type === pages[0] && (
         <>
+          <Group
+            title="Foxglove Farm · inside the controller"
+            desc="The supervisor reduced the speed proposal on 12 frames near the goal. Follow the votes, estimated position and steering target through the final stop. Gazebo measured a 1.46 m miss, within the 1.5 m tolerance."
+            action={
+              <button className="btn primary" onClick={() => open(audited, 103)}>
+                Inspect braking
+                <ArrowUpRight />
+              </button>
+            }
+          />
           <Group
             title="Highlands · a stop at the lights"
             desc={
@@ -335,7 +346,7 @@ export function Reports({ open, pair }) {
           </Group>
           <Group
             title="Native Gazebo drives"
-            desc="Five repetitions of one 65 m approach. These drives share the same farm destination. All stopped within tolerance."
+            desc="Six repetitions of one 65 m approach. These drives share the same farm destination. All stopped within tolerance."
           >
             <div className="tablewrap">
               <table>
@@ -374,7 +385,7 @@ export function Reports({ open, pair }) {
         <>
           <Group
             title="Tracking a fixed trajectory"
-            desc="Four replays of the same 65 m scripted motion. The deliberately blank stereo pair at 8.0 s triggered a stop request. Tracking recovered at the next exposure."
+            desc="Five replays of the same 65 m scripted motion. The deliberately blank stereo pair at 8.0 s triggered a stop request. Tracking recovered at the next exposure."
             action={
               <button className="btn primary" onClick={() => open(drop, 80)}>
                 Inspect dropout
@@ -422,8 +433,41 @@ export function Reports({ open, pair }) {
             </div>
           </Group>
           <Group
+            title="Oncoming car · track association"
+            desc="The same single vehicle approached in both replays. Duplicates count frames with more than one track. Position error is the median distance to the closest car track on frames with a detection."
+            action={
+              <button
+                className="btn primary"
+                onClick={() =>
+                  pair(
+                    vision.find((r) => r.label === 'Oncoming · updated'),
+                    vision.find((r) => r.label === 'Oncoming traffic'),
+                  )
+                }
+              >
+                Compare tracks
+                <ArrowUpRight />
+              </button>
+            }
+          >
+            <div className="two">
+              {vision
+                .filter((r) => r.label.startsWith('Oncoming'))
+                .map((r) => (
+                  <button key={r.id} className="comparecard" onClick={() => open(r)}>
+                    {r.label}
+                    <strong>{r.frames.filter((f) => f.tracks > 1).length} duplicate frames</strong>
+                    <span>
+                      {r.rows.filter((row) => row.car_error >= 0).length} / {r.frames.length} with a car
+                      · {fmt(r.summary.car_median_m, 3)} m median error
+                    </span>
+                  </button>
+                ))}
+            </div>
+          </Group>
+          <Group
             title="Isolated perception checks"
-            desc="Classification matches at six ranges, from 6 to 24 m. Fixed materials, colors and lighting limit what these checks establish. The oncoming-car replay also produced duplicate tracks in 19 frames."
+            desc="Classification matches at six ranges, from 6 to 24 m. Fixed materials, colors and lighting limit what these checks establish."
             action={
               <button className="btn" onClick={() => csv('fixtures', fixtures)}>
                 <Download />

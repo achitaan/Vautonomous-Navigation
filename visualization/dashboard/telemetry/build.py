@@ -78,6 +78,7 @@ def build():
     for code, label, key in [
         ("recorded", "Recorded drive", "cedar"),
         ("highlands_fuel", "Signal trial", "highlands"),
+        ("highlands_inspector", "Decision trace", "highlands"),
         ("highlands_lab", "Live console", "highlands"),
         ("initial", "Initial scene", "cedar"),
         ("detailed", "Detailed scene A", "cedar"),
@@ -162,6 +163,8 @@ def build():
             "dropout960": "Blank stereo pair",
         }[r["run"]]
         add("Vision", label, "vision/" + r["run"] + ".csv", r)
+    updated = table("vision/association/summary.csv")[0]
+    add("Vision", "Oncoming · updated", "vision/association/traffic960.csv", updated)
     policy = []
     for p, label in [("", "5 s forecast"), ("no_prediction/", "Current only")]:
         policy.extend(

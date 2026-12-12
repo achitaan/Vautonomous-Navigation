@@ -1,5 +1,6 @@
 """Check all archived driving summaries against the compact per-frame traces."""
 import csv
+import gzip
 import json
 import math
 from pathlib import Path
@@ -49,3 +50,24 @@ for path in sorted((root/'gazebo').glob('*/summary.json')):
     summary=json.loads(path.read_text())
     verify(read(path.with_name('trace.csv')),summary)
 print(f'Verified {len(episodes)} short camera drives, {count} route trials and native Gazebo summaries.')
+
+# One scripted oncoming car. A second simultaneous track is a duplicate.
+for prefix,duplicates in [('',19),('association/',0)]:
+    replay=read(root/'vision'/prefix/'traffic960.csv')
+    assert len(replay)==164
+    assert sum(int(r['tracks'])>1 for r in replay)==duplicates
+    assert sum(float(r['car_error'])>=0 for r in replay)==140
+
+with gzip.open(root/'gazebo/highlands_inspector/snapshots.jsonl.gz','rt') as f:
+    frames=[json.loads(line) for line in f]
+assert len(frames)==117 and sum(s['veto'] for s in frames)==12
+for frame in frames:
+    d=frame['decision']
+    assert sum(d['votes'].values())==13
+    assert d['votes'][d['proposal']]==max(d['votes'].values())
+    assert len(d['inputs'])==len(d['splits'])==18
+    assert frame['target']<=d['requested']+.0001
+    assert len(d['candidates'])==5
+    selected=max((c for c in d['candidates'] if c['allowed']),key=lambda c:c['score'])
+    assert selected['offset']==d['shift']
+print('Verified updated track association and 117 recorded decisions.')

@@ -1241,3 +1241,221 @@ td svg {
     font-size: 17px;
   }
 }
+.inspector {
+  margin-top: 14px;
+}
+.inspectHead,
+.inspectHead button,
+.trace summary,
+.ballot {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.inspectHead {
+  border-bottom: 1px solid var(--line);
+  gap: 28px;
+  padding: 0 18px;
+  overflow-x: auto;
+}
+.inspectHead button {
+  padding: 14px 0 12px;
+  border-bottom: 2px solid transparent;
+  color: #b3c4d5;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.inspectHead button.active {
+  border-color: var(--mint);
+  color: var(--mint);
+}
+.inspectHead time {
+  margin-left: auto;
+}
+.inspectionGrid,
+.tracelist {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 18px 0;
+  row-gap: 18px;
+}
+.inspectionGrid > section {
+  padding: 0 20px;
+  border-right: 1px solid var(--line);
+  min-width: 0;
+}
+.inspectionGrid > section:last-child {
+  border: none;
+}
+.inspectionGrid h3 {
+  font-size: 12px;
+  color: #9eb2c5;
+  margin: 0 0 10px;
+  font-weight: 650;
+}
+.inspectionGrid strong {
+  font-size: 18px;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  display: block;
+  margin-bottom: 10px;
+}
+.values {
+  margin: 0;
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+}
+.values div,
+.choices > div,
+.objectRows > div,
+.tracelist > div {
+  display: flex;
+  gap: 7px;
+  justify-content: space-between;
+  color: #bbcede;
+}
+.values dd,
+.choices span,
+.objectRows span,
+.tracelist b,
+.ballot b {
+  color: #ecf4fd;
+  font: 500 12px var(--mono);
+  margin: 0;
+  text-align: right;
+}
+.values dd {
+  overflow-wrap: anywhere;
+}
+.ballot {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ballot span {
+  display: flex;
+  gap: 6px;
+  border: 1px solid #3c525e;
+  border-radius: 6px;
+  padding: 3px 7px;
+  color: #b8c6d4;
+  font-size: 12px;
+}
+.ballot span:first-child,
+.ballot span:first-child b,
+.choices .best span {
+  color: var(--mint);
+}
+.inspectionGrid p,
+.trace p {
+  font-size: 12px;
+  line-height: 1.55;
+}
+.inspectionGrid .bar {
+  margin-top: 13px;
+}
+.inspectionGrid .bar i {
+  transition: width 0.12s;
+}
+.trace {
+  border-top: 1px solid var(--line);
+  padding: 0 18px;
+}
+.trace summary {
+  font-size: 13px;
+  color: #b9cfdf;
+  padding: 11px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.trace[open] summary svg {
+  transform: rotate(90deg);
+}
+.tracelist {
+  column-gap: 36px;
+  row-gap: 0;
+  font-size: 12px;
+}
+.tracelist > div {
+  border-top: 1px solid var(--line);
+  padding: 9px 0;
+  align-items: center;
+}
+.tracelist b {
+  margin-left: auto;
+}
+.tracelist small {
+  width: 56px;
+  text-align: right;
+}
+.objectRows {
+  max-height: 132px;
+  overflow: auto;
+}
+.objectRows > div {
+  align-items: center;
+  font-size: 13px;
+  margin-bottom: 9px;
+  flex-wrap: wrap;
+}
+.objectRows small {
+  font-size: 11px;
+}
+.choices > div {
+  margin-bottom: 4px;
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1fr;
+}
+.choices > div:first-child span {
+  color: #adbdcb;
+}
+.choices > div > span:first-child {
+  text-align: left;
+}
+@media (max-width: 1050px) {
+  .inspectionGrid > section {
+    padding: 0 13px;
+  }
+  .tracelist {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 800px) {
+  .inspectHead {
+    gap: 15px;
+    padding: 0 12px;
+  }
+  .inspectHead button {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .inspectionGrid,
+  .tracelist {
+    grid-template-columns: 1fr;
+  }
+  .inspectionGrid > section {
+    border: none;
+  }
+  .inspectHead time {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .inspectHead button svg {
+    display: none;
+  }
+  .inspectHead {
+    gap: 10px;
+  }
+  .inspectHead button {
+    font-size: 11px;
+  }
+  .legend span {
+    font-size: 10px;
+  }
+  .inspectHead {
+    justify-content: space-between;
+  }
+}

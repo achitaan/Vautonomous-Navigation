@@ -185,6 +185,9 @@ Observation Vision::process(const Frame &frame, const Pose &start) {
     obs.time = frame.time;
     obs.ego = s.prev;
     obs.valid = raw.valid;
+    obs.inliers = raw.inliers;
+    obs.features = raw.features;
+    obs.supported = raw.supported;
     if (!obs.valid)
         return obs;
     auto pose = perception::localize(s.origin, raw.pose);

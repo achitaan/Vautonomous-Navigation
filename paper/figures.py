@@ -138,3 +138,26 @@ def signal_trial():
 
 
 signal_trial()
+
+
+def inspect_decisions():
+    import gzip
+    with gzip.open('results/gazebo/highlands_inspector/snapshots.jsonl.gz', 'rt') as log:
+        frames = [s for s in map(json.loads, log) if s['time'] >= 9]
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.6, 2.15))
+    t = [s['time'] for s in frames]
+    a.plot(t, [s['decision']['requested'] for s in frames], color=amber, lw=2.2, label='Requested')
+    a.plot(t, [s['target'] for s in frames], color=green, lw=1.6, ls='--', label='Final target')
+    a.set(xlabel='Simulated time (s)',ylabel='Speed target (m/s)')
+    for version, label, color in [('', 'Original', amber), ('association/', 'Updated', green)]:
+        rows = read('vision/' + version + 'traffic960.csv')
+        b.step([i/10 for i in range(len(rows))], col(rows, 'tracks'), color=color,
+               lw=1.5, label=label, where='post')
+    b.set(xlabel='Simulated time (s)',ylabel='Track count',ylim=(-.1,2.8),yticks=[0,1,2])
+    for ax in (a,b):
+        ax.legend(frameon=False,loc='upper right')
+        ax.grid(axis='y',color='#d2e3e0',lw=.45)
+    finish(fig, 'inspection')
+
+
+inspect_decisions()

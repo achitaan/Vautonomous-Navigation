@@ -81,6 +81,12 @@ export function enrich(run) {
       ms: r.ms ?? r.wall_ms ?? r.vision_ms,
       steer: q?.steering != null ? (q.steering * 180) / Math.PI : null,
       features: q?.features,
+      inliers: q?.slam?.inliers,
+      depth: q?.slam?.depth,
+      keypoints: q?.slam?.keypoints,
+      remaining: q?.decision ? q.decision.length - q.decision.station : null,
+      lateral: q?.decision?.inputs?.offset_m,
+      proposed: q?.decision ? q.decision.requested * 3.6 : null,
       occupied: r.occupied ?? q?.occupied?.length,
       tracks: r.tracks ?? q?.tracks?.length,
       visible: r.visible ?? q?.visible,
@@ -130,6 +136,12 @@ export function enrich(run) {
 export const recorded = runs[0]
 export const mapTests = runs.filter((r) => r.label === 'Map update')
 export const metrics = {
+  inliers: ['Pose inliers', 'pts', '#8bc2ff', 0],
+  depth: ['Stereo depths', 'pts', '#7adade', 0],
+  keypoints: ['Keypoints', 'pts', '#bb9aff', 0],
+  remaining: ['Route remaining', 'm', '#a7e09d', 1],
+  lateral: ['Lane offset', 'm', '#ffb49c', 2],
+  proposed: ['Proposed speed', 'km/h', '#95cbfb', 1],
   v: ['Speed', 'km/h', '#57dec7', 1],
   error: ['Pose error', 'm', '#ffb271', 2],
   features: ['Landmarks', 'pts', '#a792ff', 0],
@@ -184,6 +196,13 @@ export function exportRun(run) {
       occupied_samples: f.occupied,
       tracks: f.tracks,
       signs: f.signs,
+      camera_ns: f.q.camera_ns,
+      pose_inliers: f.inliers,
+      keypoints: f.keypoints,
+      valid_depth: f.depth,
+      decision: f.q.decision,
+      command_steer_rad: f.q.command_steer,
+      tracked_objects: f.q.tracks,
     })),
   )
 }
@@ -221,6 +240,29 @@ export function importText(text, name, world) {
           ))
       )
         throw Error('Invalid object data in ' + k)
+    const d = s.decision
+    const numeric = (o) => o && typeof o === 'object' && Object.values(o).every(Number.isFinite)
+    if (
+      (s.slam && !numeric(s.slam)) ||
+      s.tracks?.some(
+        (t) =>
+          (t.id != null && !Number.isInteger(t.id)) ||
+          (t.radius != null && (!Number.isFinite(t.radius) || t.radius <= 0 || t.radius > 8)) ||
+          (t.hits != null && !Number.isInteger(t.hits)),
+      ) ||
+      (d &&
+        (typeof d.proposal !== 'string' ||
+          typeof d.expert !== 'string' ||
+          !numeric(d.inputs) ||
+          !numeric(d.votes) ||
+          !numeric(d.splits) ||
+          !Array.isArray(d.aim) ||
+          d.aim.length !== 2 ||
+          !numeric(d.aim) ||
+          !Array.isArray(d.candidates) ||
+          d.candidates.some((c) => !Number.isFinite(c?.offset))))
+    )
+      throw Error('Invalid driving diagnostics.')
     if (s.frame === 1 || s.frame < last(snapshots)?.frame) snapshots.length = 0
     if (s.frame === last(snapshots)?.frame) snapshots.pop()
     if (snapshots.length && s.time <= last(snapshots).time)

@@ -313,8 +313,12 @@ void readObject(const Image &im, const Blob &b, const StereoFrame &s, const Pose
     Track obs{
         0, person ? "person" : "car", pos.x, pos.y, 0, 0, person ? .38 : 1.05, im.front ? .85 : .66};
     if (im.front) {
-        for (int u = std::max(0, b.l / 2 - 2); u <= std::min(s.w - 1, b.r / 2 + 2); ++u)
+        for (int u = std::max(0, b.l / 2 - 2); u <= std::min(s.w - 1, b.r / 2 + 2); ++u) {
             out.movingColumns[u] = true;
+            auto &depth = out.movingDepth[u];
+            if (depth == 0 || z < depth)
+                depth = z;
+        }
     }
     for (auto &other : out.objects)
         if (other.kind == obs.kind &&
@@ -327,6 +331,7 @@ void readObject(const Image &im, const Blob &b, const StereoFrame &s, const Pose
 Detections detect(const Frame &frame, const StereoFrame &s, const Pose &p) {
     Detections result;
     result.movingColumns.resize(s.w);
+    result.movingDepth.resize(s.w);
     constexpr double pi = std::numbers::pi;
     for (auto im : {Image{frame.left, frame.width, frame.height, 2.5, .2, 0, true},
                     Image{frame.port, 320, 180, 1, .85, pi / 2, false},

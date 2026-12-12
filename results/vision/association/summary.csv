@@ -1,0 +1,2 @@
+run,frames,valid,rmse_m,end_m,max_m,max_yaw_deg,lane_frames,vision_med_ms,vision_p95_ms,render_med_ms,cold_vision_ms,car_median_m,premature_halts
+traffic960,164,164,0.1529,0.2227,0.2782,0.4477,0,98.5401,148.142,27.9709,503.457,0.3947,0

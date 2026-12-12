@@ -1,3 +1,4 @@
+import { Inspector } from './inspector'
 import React, { useState, useRef, useEffect, useMemo, useId } from 'react'
 import {
   ChevronsRight,
@@ -209,6 +210,15 @@ function Transport({ run, f, playing, toggle, seek, rate, setRate }) {
 
 export function Replay({ run, other, showList, compare, closeCompare, send, capture, startFrame }) {
   const live = run.live
+  const [inspector, inspect] = useState('Decisions')
+  function display(section) {
+    inspect(section)
+    setExpand(false)
+    setModel(
+      section === 'Perception' || section === 'Pathfinding' || (!live && section === 'Visual SLAM'),
+    )
+    if (live) setView(section === 'Visual SLAM' ? 'Left camera' : 'Chase camera')
+  }
   const [view, setView] = useState('Chase camera'),
     [missing, setMissing] = useState(false)
   const [cursor, setIndex] = useState(startFrame ?? (run.video ? 17 : 0)),
@@ -221,7 +231,7 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
     const available = run.signals
     const priority =
       run.group === 'Vision'
-        ? ['estV', 'error', 'confidence', 'ms']
+        ? ['estV', 'error', run.label.startsWith('Oncoming') ? 'tracks' : 'confidence', 'ms']
         : run.group === 'Route tests'
           ? ['v', 'error', 'route', 'road']
           : ['v', 'error', 'features', 'ms']
@@ -412,7 +422,7 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
               )}
               <button
                 onClick={() => {
-                  setModel(true)
+                  display('Perception')
                   setExpand(false)
                 }}
                 title="See the recorded world model"
@@ -441,7 +451,7 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
           <div className="local">
             <DriveMap run={run} f={f} local />
             {(live || run.video) && (
-              <button className="return" onClick={() => setModel(false)}>
+              <button className="return" onClick={() => display('Decisions')}>
                 <Video />
                 {view}
               </button>
@@ -491,6 +501,7 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
       ) : (
         <Transport {...{ f, run, playing, toggle, seek, rate, setRate }} />
       )}
+      {f.q && <Inspector f={f} tab={inspector} change={display} />}
       <div className="sectionHeading">
         <h2>Telemetry</h2>
         <div className="sub">
@@ -558,8 +569,8 @@ export function Replay({ run, other, showList, compare, closeCompare, send, capt
         <div className="note">
           Gazebo Fortress · ROS 2 Humble · 960 × 540 stereo at 10 Hz simulated time. Use the destination
           menu to change the route. Space toggles driving. Save replay pauses and copies the current
-          telemetry to this tab. Export CSV before leaving. Live history covers up to 3,600 samples since
-          connection. The complete log is written to build/last.jsonl.
+          telemetry to this tab. Export CSV before leaving. Live history covers up to 3,600 samples per
+          drive. The complete log is written to build/last.jsonl.
         </div>
       ) : (
         <div className="note">

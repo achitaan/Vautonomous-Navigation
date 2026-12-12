@@ -12,8 +12,10 @@ function draw(ctx, run, frame, w, h, zoom, pan, follow, model, overlay) {
   const scale =
     (follow ? Math.min(w / 56, h / 36) : Math.min(w / (box[2] - box[0]), h / (box[3] - box[1])) * 1.22) *
     zoom
-  const x0 = follow ? frame.x : cx,
-    y0 = follow ? frame.y : cy
+  const showingEstimate = model && frame.valid
+  const yaw = frame.q?.estimate?.yaw ?? 0
+  const x0 = follow ? (showingEstimate ? frame.X + 10 * Math.cos(yaw) : frame.x) : cx,
+    y0 = follow ? (showingEstimate ? frame.Y + 10 * Math.sin(yaw) : frame.y) : cy
   const X = (x) => w / 2 + (x - x0) * scale + pan[0],
     Y = (y) => h / 2 - (y - y0) * scale + pan[1]
   const path = (points, color, width, dash = [], fill = false) => {
@@ -156,11 +158,12 @@ function draw(ctx, run, frame, w, h, zoom, pan, follow, model, overlay) {
         }
       }
     }
-    path(
-      run.frames.map((f) => [f.x, f.y]),
-      '#74efdc52',
-      4,
-    )
+    if (!model)
+      path(
+        run.frames.map((f) => [f.x, f.y]),
+        '#74efdc52',
+        4,
+      )
     if (!model && run.frames[0]) dot(run.frames[0].x, run.frames[0].y, 4, '#1f3240', teal, 2)
     if (!model && m?.destinations[run.dest] && !run.check && run.group !== 'Vision') {
       const [x, y] = m.destinations[run.dest].point
@@ -178,24 +181,48 @@ function draw(ctx, run, frame, w, h, zoom, pan, follow, model, overlay) {
   }
   const q = frame.q
   if (model && q) {
+    path(q.path, '#4b978c', 3, [7, 5])
     for (const p of q.occupied || []) dot(p[0], p[1], Math.max(1.25, scale * 0.09), '#ffa85ad9')
     for (const p of q.landmarks || []) dot(p[0], p[1], 1.25, '#7fd5ffa3')
     for (const p of q.tracks || []) {
-      dot(p.x, p.y, 6, '#a990ff', '#090e24', 1.5)
-      label(p.kind, X(p.x), Y(p.y) - 14, '#d5caff')
+      if (Number.isFinite(p.vx) && Number.isFinite(p.vy)) {
+        path(
+          [
+            [p.x, p.y],
+            [p.x + 5 * p.vx, p.y + 5 * p.vy],
+          ],
+          '#c2a7ff',
+          1.6,
+          [4, 5],
+        )
+        for (let i = 1; i <= 5; i++) dot(p.x + i * p.vx, p.y + i * p.vy, 2.4, '#d7bbff')
+      }
+      dot(p.x, p.y, Math.max(6, (p.radius || 0) * scale), '#a990ff55', '#c0a1ff', 1)
+      dot(p.x, p.y, 4, '#a990ff', '#090e24', 1.5)
+      label(p.kind + ' #' + p.id, X(p.x), Y(p.y) - 14, '#d5caff')
     }
     for (const p of q.signs || []) {
       dot(p.x, p.y, 5, '#ffd077')
       label(p.kind, X(p.x), Y(p.y) - 14, '#ffd077')
     }
-    path(q.plan, '#75b5ff', 2, [5, 4])
-  } else if (q) path(q.path, '#8ae9dd90', 2, [5, 4])
+    path(q.plan, '#17283e', 6)
+    path(q.plan, '#75b5ff', 3)
+    if (q.decision) {
+      const [ax, ay] = q.decision.aim
+      dot(ax, ay, 6, '#75b5ff', '#ffffff', 2)
+      label('Target', X(ax), Y(ay) - 16, '#bddeff', 10)
+    }
+  } else if (q) {
+    path(q.path, '#85b4ff', 3, [6, 4])
+    path(q.plan, '#a6d0ff', 3)
+  }
   const past = run.frames.slice(0, frame.i + 1)
-  path(
-    past.map((f) => [f.x, f.y]),
-    teal,
-    3,
-  )
+  if (!model)
+    path(
+      past.map((f) => [f.x, f.y]),
+      teal,
+      3,
+    )
   let valid = []
   for (const f of past) {
     if (f.valid) valid.push([f.X, f.Y])
@@ -207,9 +234,13 @@ function draw(ctx, run, frame, w, h, zoom, pan, follow, model, overlay) {
   path(valid, gold, 1.8, [5, 5])
   if (frame.valid) dot(frame.X, frame.Y, 4, gold, '#523622', 1)
   const prev = run.frames[Math.max(0, frame.i - 1)]
+  if (model && !frame.valid) {
+    label('Tracking lost', w / 2, h / 2, '#ff9373', 14)
+    return
+  }
   ctx.save()
-  ctx.translate(X(frame.x), Y(frame.y))
-  ctx.rotate(-(frame.yaw ?? Math.atan2(frame.y - prev.y, frame.x - prev.x)))
+  ctx.translate(X(showingEstimate ? frame.X : frame.x), Y(showingEstimate ? frame.Y : frame.y))
+  ctx.rotate(-(showingEstimate ? yaw : (frame.yaw ?? Math.atan2(frame.y - prev.y, frame.x - prev.x))))
   ctx.beginPath()
   ctx.arc(0, 0, 15, 0, Math.PI * 2)
   ctx.fillStyle = '#32edbd25'
@@ -272,10 +303,7 @@ export function DriveMap({ run, f, local = false }) {
         ['Plan', '#75b5ff'],
         ...(f.q?.landmarks ? [['Landmarks', '#7fd5ff']] : []),
       ]
-    : [
-        ['Actual', teal],
-        ['Visual SLAM', gold],
-      ]
+    : [['Actual', teal], ['Visual SLAM', gold], ...(f.q?.path?.length ? [['Route', '#85b4ff']] : [])]
   return (
     <section className="map panel">
       <div className="panelbar">
@@ -361,7 +389,7 @@ export function DriveMap({ run, f, local = false }) {
           </button>
         </div>
         <small className="coords">
-          X {fmt(f.x, 1)} &nbsp; Y {fmt(f.y, 1)} m
+          {model ? 'SLAM ' : ''}X {fmt(model ? f.X : f.x, 1)} &nbsp; Y {fmt(model ? f.Y : f.y, 1)} m
         </small>
       </div>
     </section>

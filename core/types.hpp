@@ -28,6 +28,8 @@ struct Track {
     int id = 0;
     std::string kind;
     double x = 0, y = 0, vx = 0, vy = 0, radius = 1, confidence = 1;
+    double age = 0; // seconds since the last accepted sighting
+    int hits = 0;   // distinct exposures that observed this track
 }; // map frame, kind car, person, barrier
 struct Sign {
     std::string kind;
@@ -42,6 +44,7 @@ struct Observation {
     std::vector<Sign> signs;
     std::vector<Point> occupied; // downsampled obstacle cells, map frame
     double visible = 0;          // m forward
+    int inliers = 0, features = 0, supported = 0;
 };
 struct Action {
     double speed = 0, steer = 0; // target m/s and front wheel rad, positive left

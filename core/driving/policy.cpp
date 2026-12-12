@@ -106,18 +106,33 @@ void Forest::fit(const std::vector<Sample> &rows, std::uint32_t seed) {
     }
 }
 Decision Forest::predict(const Features &x) const {
+    std::array<int, COUNT> votes{};
+    std::array<int, attributes.size()> winningSplits{};
+    return predict(x, votes, winningSplits);
+}
+Decision Forest::predict(const Features &x, std::array<int, COUNT> &votes,
+                         std::array<int, attributes.size()> &winningSplits) const {
+    votes = {};
+    winningSplits = {};
     if (empty() || !valid(x))
         throw std::invalid_argument("missing model or invalid features");
-    std::array<int, COUNT> votes{};
+    using Counts = std::array<int, attributes.size()>;
+    std::array<Counts, COUNT> splits{};
     std::array<double, COUNT> speed{};
     for (auto &nodes : trees) {
+        Counts path{};
         const Node *n = &nodes.front();
-        while (n->column >= 0)
+        while (n->column >= 0) {
+            ++path[n->column];
             n = &nodes[x[n->column] < n->split ? n->left : n->right];
+        }
+        for (size_t j = 0; j < path.size(); ++j)
+            splits[n->mode][j] += path[j];
         ++votes[n->mode];
         speed[n->mode] += n->speed;
     }
     auto i = std::max_element(votes.begin(), votes.end()) - votes.begin();
+    winningSplits = splits[i];
     return {static_cast<Mode>(i), speed[i] / votes[i], double(votes[i]) / trees.size()};
 }
 void Forest::save(const std::string &filename) const {

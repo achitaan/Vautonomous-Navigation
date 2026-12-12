@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iostream>
 #include <numbers>
+#include <numeric>
 #include <stdexcept>
 using namespace vd;
 using namespace vd::driving;
@@ -41,11 +42,82 @@ void routing() {
     auto image = obs();
     image.tracks = {{5, "barrier", 37, 0, 0, 0, 1., .9}};
     auto direct = driver.step(image);
+    check(driver.audit().planned && !driver.audit().detoured, "first observation keeps route");
     image.time = .1;
     auto detour = driver.step(image);
     check(detour.path.size() > direct.path.size() + 50, "blocked downstream link detour");
+    check(driver.audit().detoured && driver.audit().length > 68, "detour recorded this frame");
+    driver.step(obs(.2));
+    check(!driver.audit().detoured, "detour flag is an event");
+
+    // A predicted track can persist while its last real exposure goes stale.
+    driver.reset();
+    driver.goal({68, 0});
+    image.time = 0;
+    image.tracks[0].hits = 1;
+    driver.step(image);
+    image.time = .4;
+    image.tracks[0].age = .4;
+    driver.step(image);
+    check(!driver.audit().detoured, "prediction is not a second sighting");
+    image.time = .8;
+    image.tracks[0].age = 0;
+    ++image.tracks[0].hits;
+    driver.step(image);
+    check(!driver.audit().detoured, "expired evidence cannot confirm a detour");
+    image.time = .9;
+    ++image.tracks[0].hits;
+    driver.step(image);
+    check(driver.audit().detoured, "two fresh sightings permit detour");
     auto p = a.project({15, -2});
     check(std::abs(p.s - 7) < 1e-5 && std::abs(p.offset + 2) < 1e-5, "metric projection");
+}
+void auditTrail() {
+    Driver d(straight(), "");
+    auto blank = [&] {
+        const auto &a = d.audit();
+        return !a.planned && !a.detoured && a.candidates.empty() && a.length == 0 && a.station == 0 &&
+               a.shift == 0 && a.look == 0 && a.target.x == 0 && a.target.y == 0 && a.target.z == 0 &&
+               a.rememberedCells == 0 && a.rememberedTracks == 0 &&
+               std::accumulate(a.votes.begin(), a.votes.end(), 0) == 0 &&
+               std::accumulate(a.winningSplits.begin(), a.winningSplits.end(), 0) == 0;
+    };
+    check(blank(), "no stale audit on construction");
+    d.goal({75, 0});
+    auto o = obs();
+    o.occupied = {{15, -.85}};
+    auto cmd = d.step(o);
+    const auto &a = d.audit();
+    check(a.planned && a.station == 0 && a.length == 75 && a.shift == .35 && a.look == 3,
+          "selected local trajectory");
+    check(a.rememberedCells == 1 && a.rememberedTracks == 0, "occupancy memory count");
+    check(a.candidates.size() == 5 && a.candidates[0].offset == 0 &&
+              std::abs(a.candidates[0].clearance - 11.8) < 1e-6 &&
+              std::abs(a.candidates[1].score - 23.02) < 1e-6,
+          "actual candidate clearances and scores");
+    for (const auto &c : a.candidates)
+        check(c.allowed && c.score <= a.candidates[1].score, "best permitted candidate");
+    check(distance(a.target, cmd.plan.at(6)) < 1e-6, "pure pursuit targets selected path");
+    check(std::accumulate(a.votes.begin(), a.votes.end(), 0) == 0, "expert has no forest votes");
+    o = obs(.1, 1);
+    o.tracks = {{11, "car", 16, 0, 2, 0, 1, 1}};
+    d.step(o);
+    check(std::abs(a.station - 1) < 1e-6 && a.rememberedCells == 1 && a.rememberedTracks == 1,
+          "progress and recent memory");
+    check(a.candidates.size() == 5 && a.candidates[0].allowed, "center lane available");
+    for (size_t i = 1; i < a.candidates.size(); ++i) {
+        const auto &c = a.candidates[i];
+        check(!c.allowed && c.clearance == 0 && c.score == 0, "unused offset marked disabled");
+    }
+    d.step(o);
+    check(blank(), "duplicate input clears audit");
+    d.step(obs(.2, 2));
+    d.goal({3.2, 0});
+    check(blank(), "new goal clears previous proposal");
+    d.step(obs(.3, 2));
+    check(a.look > a.length && std::abs(a.target.x - 3.2) < 1e-6, "target clamped to goal");
+    d.reset();
+    check(blank(), "reset clears decision audit");
 }
 // Simulate the false long-range duplicate observed approaching the first
 // light. Stale green evidence must not hide a nearer, fresh phase change.
@@ -150,6 +222,41 @@ void learning() {
     }
     std::filesystem::remove(file);
     check(rejected && copy.predict(data[0].x).speed == 6, "invalid model rejected atomically");
+
+    // Two trees vote for CRUISE using speed. The third votes WAIT using
+    // visibility, which must not appear in the winning split counts.
+    {
+        std::ofstream out(file);
+        out << "VD_FOREST_1 3\n";
+        for (auto name : attributes)
+            out << name << ' ';
+        out << "\n3\n0 2 1 2 0 0\n-1 0 -1 -1 0 5\n-1 0 -1 -1 4 0\n"
+               "3\n0 1 1 2 0 0\n-1 0 -1 -1 0 7\n-1 0 -1 -1 4 0\n"
+               "3\n3 20 1 2 0 0\n-1 0 -1 -1 0 8\n-1 0 -1 -1 4 0\n";
+    }
+    Driver driver(straight(), file.string());
+    std::filesystem::remove(file);
+    driver.goal({75, 0});
+    const auto &a = driver.audit();
+    auto o = obs();
+    o.occupied = {{3.8, 0}};
+    auto cmd = driver.step(o);
+    check(cmd.intervention && cmd.speed == 0 && driver.proposal().speed == 6 &&
+              driver.proposal().confidence == 2. / 3.,
+          "vote summary describes the proposal before intervention");
+    check(a.votes[CRUISE] == 2 && a.votes[WAIT] == 1 && a.winningSplits[0] == 2 &&
+              a.winningSplits[3] == 0,
+          "only winning paths contribute feature counts");
+    o.time = .1;
+    o.ego.speed = 3;
+    driver.step(o);
+    check(a.votes[CRUISE] == 0 && a.votes[WAIT] == 3 && a.winningSplits[0] == 2 &&
+              a.winningSplits[3] == 1,
+          "votes and winning features are per observation");
+    o.valid = false;
+    driver.step(o);
+    check(!a.planned && a.candidates.empty() && a.votes[WAIT] == 0 && a.winningSplits[3] == 0,
+          "tracking failure never replays last vote");
 }
 // Pure navigation test with perfect poses, without signals, traffic or vision.
 void destinations(const std::string &weights) {
@@ -191,6 +298,7 @@ void destinations(const std::string &weights) {
 int main(int argc, char **argv) {
     try {
         routing();
+        auditTrail();
         safeguards();
         signalAssociation(argc == 2 ? argv[1] : "");
         learning();
