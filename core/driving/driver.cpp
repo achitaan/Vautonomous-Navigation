@@ -1,0 +1,317 @@
+#include "driver.hpp"
+#include "route.hpp"
+#include <algorithm>
+#include <cstdlib>
+#include <string_view>
+#include <map>
+#include <optional>
+#include <stdexcept>
+
+namespace vd {
+using namespace driving;
+namespace {
+constexpr double front=3.25, horizon=60., hold=1.5;
+constexpr double defaultLimit=30./3.6;
+bool finitePose(Pose p) {
+    return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.yaw)&&
+        std::isfinite(p.speed)&&p.speed>=-.5&&p.speed<50;
+}
+struct Inputs {
+    double speed=0,limit=defaultLimit,curve=0,visible=0,goal=horizon,lead=horizon,leadSpeed=0,
+        conflict=horizon,eta=10,red=horizon,stop=horizon,yield=horizon,blocked=horizon,
+        held=0,junction=horizon,uncertain=0,offset=0,confidence=1;
+    Features values() const {
+        return {float(speed),float(limit),float(curve),float(visible),float(goal),float(lead),
+            float(leadSpeed),float(conflict),float(eta),float(red),float(stop),float(yield),
+            float(blocked),float(held),float(junction),float(uncertain),float(offset),float(confidence)};
+    }
+};
+double brake(double free,double a) {return std::sqrt(2*a*std::max(0.,free));}
+Decision expert(const Inputs& f) {
+    Decision d{CRUISE,std::min(8.,f.limit*.96)};
+    auto cap=[&](Mode mode,double v) {
+        if(v<d.speed){d.speed=std::max(0.,v);d.mode=mode;}
+    };
+    cap(CAUTION,std::sqrt(2./std::max(.001,f.curve)));
+    cap(CAUTION,brake(f.visible-front-1.,2.));
+    if(f.junction<12) cap(CAUTION,4.2);
+    if(f.yield<14) cap(YIELD,2.8);
+    if(f.lead<horizon) cap(FOLLOW,std::max(0.,.6*(f.lead-2)+.5*f.leadSpeed));
+    if(f.conflict<horizon) cap(YIELD,brake(f.conflict-2.,2.4));
+    if(f.blocked<horizon) cap(STOP,brake(f.blocked-1.2,2.5));
+    if(f.red<horizon||f.stop<horizon) cap(STOP,brake(std::min(f.red,f.stop)-.9,2.3));
+    cap(ARRIVE,brake(f.goal-.24,2.1));
+    if(d.speed<.1) {d.speed=0;if(d.mode!=ARRIVE) d.mode=WAIT;}
+    return d;
+}
+// Independent limits, not a second driver. Only reduce an unsafe proposal.
+void supervise(Action& a,const Inputs& f) {
+    auto cap=[&](double speed,const char* why){
+        if(speed+1e-5<a.speed){
+            a.speed=std::max(0.,speed);a.intervention=true;a.reason=why;
+        }
+    };
+    cap(std::min(f.limit,10.),"speed limit");
+    cap(std::sqrt(3./std::max(.001,f.curve)),"corner speed");
+    cap(brake(f.visible-front-.6-.15*f.speed,4.),"sight distance");
+    if(f.lead<horizon) cap(brake(f.lead-1.1-.25*f.speed,3.5),"lead clearance");
+    if(f.conflict<horizon) cap(brake(f.conflict-1.5-.2*f.speed,3.6),"crossing traffic");
+    if(f.blocked<horizon) cap(brake(f.blocked-.7-.2*f.speed,4.),"occupied corridor");
+    if(f.red<horizon||f.stop<horizon)
+        cap(brake(std::min(f.red,f.stop)-.55-.15*f.speed,3.8),"stop line");
+    cap(brake(f.goal-.18-.1*f.speed,3.),"destination");
+    if(f.confidence<.45) cap(1.8,"tracking confidence");
+    if(f.offset>2.) cap(1.,"lane recovery");
+}
+bool signal(const std::string& kind){return kind=="red"||kind=="yellow"||kind=="green";}
+struct Control {
+    std::string kind;
+    double s,seen,held=0;
+};
+struct TimedTrack {Track track; double stamp;};
+}
+struct Driver::State {
+    std::optional<Point> target;
+    Route route;
+    double s=0,steer=0,limit=defaultLimit,shift=0,lateralStart=0;
+    std::optional<double> last;
+    double replanAfter=0;
+    const bool prediction=[]{
+        const char* flag=std::getenv("VD_NO_PREDICTION");
+        return !flag||std::string_view(flag)!="1";
+    }();
+    std::vector<Control> controls;
+    std::map<int,TimedTrack> actors;
+    // Sparse rolling 10 cm occupancy. Unknown cells are not cleared by a
+    // missing disparity. Time and range bound memory of old measurements.
+    std::map<std::pair<int,int>,double> cells;
+
+    void detour(const Network& roads,const Observation& o) {
+        if(o.time<replanAfter||route.points.empty()) return;
+        // Only reject a directed link after repeated barrier detections.
+        // Require space to change route before the turn. Already committed
+        // cars stop in lane rather than making an unverified U-turn.
+        for(auto& t:o.tracks) {
+            if(t.kind!="barrier"||!(t.confidence>=.65)) continue;
+            auto prev=actors.find(t.id);
+            Point hit{t.x,t.y};
+            if(prev==actors.end()||prev->second.track.kind!="barrier"||
+               distance(hit,{prev->second.track.x,prev->second.track.y})>2.) continue;
+            auto q=route.project(hit,s,s+45.);
+            if(q.error>=1.2||std::none_of(route.junctions.begin(),route.junctions.end(),[&](double j){
+                return j>s+9&&j<q.s-5;
+            })) continue;
+            replanAfter=o.time+2.;
+            Route alternate=plan(roads,o.ego,*target,&hit);
+            if(alternate.points.empty()||distance(alternate.points.back(),route.points.back())>2.5||
+               alternate.project(hit).error<1.5) continue;
+            for(auto& c:controls) {
+                auto p=alternate.project(route.at(c.s));
+                c.s=p.error<2?p.s:-10;
+            }
+            route=std::move(alternate);s=0;shift=0;
+            return;
+        }
+    }
+    void signals(const Observation& o,Inputs& f,double dt) {
+        for(auto& sign:o.signs){
+            if(!(sign.confidence>=.5)||!std::isfinite(sign.x)||!std::isfinite(sign.y)) continue;
+            auto p=route.project({sign.x,sign.y},s-3,s+horizon);
+            if(p.error>6||p.offset>1.1||p.s<s-1) continue;
+            auto old=std::find_if(controls.begin(),controls.end(),[&](auto& c){
+                return std::abs(p.s-c.s)<4&&(c.kind==sign.kind||(signal(c.kind)&&signal(sign.kind)));
+            });
+            if(old==controls.end()) controls.push_back({sign.kind,p.s,o.time});
+            else { old->kind=sign.kind; old->s=.8*old->s+.2*p.s;old->seen=o.time; }
+        }
+        for(auto& c:controls) {
+            double gap=c.s-s-front;
+            if(c.kind=="speed30"||c.kind=="speed40"){
+                if(gap<=0) limit=(c.kind=="speed30"?30.:40.)/3.6;
+                else if(c.kind=="speed30"&&gap<12) f.limit=std::min(f.limit,defaultLimit);
+            }else if(c.kind=="stop"&&gap> -1.) {
+                if(c.held<hold&&gap<=2.4) c.held=f.speed<.13?c.held+dt:0;
+                if(c.held<hold) f.stop=std::min(f.stop,gap);
+                if(gap<10) f.held=std::min(hold,c.held);
+            }else if(c.kind=="yield"&&gap> -3.) f.yield=std::min(f.yield,gap);
+            else if(signal(c.kind)&&gap>-.6) {
+                // Hold the front bumper ~4.6 m before the mast to keep the
+                // camera's green lamp in frame. An already committed car
+                // clears the junction if a green lamp leaves the image.
+                bool stale=o.time-c.seen>1.2&&gap>3.7;
+                if(c.kind!="green"||stale) f.red=std::min(f.red,gap-3.7);
+                if(stale) f.uncertain=1;
+            }
+        }
+        std::erase_if(controls,[&](auto& c){return c.s<s-2;});
+        f.limit=std::min(f.limit,limit);
+    }
+
+    struct StaticHit {double station,offset,radius;};
+    double profile(double distance,double target) const {
+        double t=std::clamp(distance/9.,0.,1.);
+        return target*t*t*(3-2*t);
+    }
+    Point preview(double station) const {
+        auto p=route.at(station);
+        double yaw=angle(route.at(station-.3),route.at(station+.3));
+        double end=std::clamp((route.length()-station)/8.,0.,1.);
+        return advance(p,yaw+std::acos(-1.)*.5,(lateralStart+profile(station-s,shift-lateralStart))*end);
+    }
+    void candidates(const std::vector<StaticHit>& hits,double current,Inputs& f) {
+        // A 3.6 m lane leaves 0.9 m on each side of the body. Limit the
+        // centre shift to 0.60 m and reserve room for lateral tracking error.
+        // No permission to enter an opposing lane is inferred from an empty
+        // track list. Moving traffic and junctions suppress new excursions.
+        bool constrained=f.junction<17||f.curve>.045||f.goal<14||
+            std::any_of(actors.begin(),actors.end(),[](auto& a){
+                return a.second.track.kind!="barrier";
+            });
+        double best=-1e9,choice=0;
+        for(double offset:{0.,.35,-.35,.60,-.60}) {
+            if(constrained&&offset!=0) continue;
+            double free=horizon;
+            for(auto hit:hits) {
+                // Test both the front and rear of the vehicle as it sweeps
+                // past a cell. Do not assume a lateral jump at close range.
+                double lo=current+profile(hit.station-front,offset-current);
+                double hi=current+profile(hit.station+.85,offset-current);
+                double closest=std::clamp(hit.offset,std::min(lo,hi),std::max(lo,hi));
+                if(std::abs(hit.offset-closest)<1.08+hit.radius)
+                    free=std::min(free,hit.station-front-hit.radius);
+            }
+            double score=std::min(free,24.)-2*std::abs(offset)-.8*std::abs(offset-shift);
+            if(score>best) {best=score;choice=offset;f.blocked=free;}
+        }
+        shift=choice;
+        lateralStart=shift!=0?std::clamp(current,-.60,.60):0;
+    }
+
+    void motion(const Observation& o,Inputs& f,double lateralPosition) {
+        std::vector<StaticHit> hits;
+        for(auto& t:o.tracks){
+            if(!(t.confidence>=.35)||!std::isfinite(t.x)||!std::isfinite(t.y)||
+               !std::isfinite(t.vx)||!std::isfinite(t.vy)||!(t.radius>0&&t.radius<8)) continue;
+            actors[t.id]={t,o.time};
+        }
+        std::erase_if(actors,[&](auto& it){return o.time-it.second.stamp>.6;});
+        for(auto& [id,a]:actors){
+            auto& t=a.track;
+            double age=o.time-a.stamp;
+            Point p{t.x+age*t.vx,t.y+age*t.vy};
+            auto q=route.project(p,s-4,s+45);
+            double v=t.vx*std::cos(q.yaw)+t.vy*std::sin(q.yaw);
+            double lateral=t.vy*std::cos(q.yaw)-t.vx*std::sin(q.yaw);
+            double gap=q.s-s-front-t.radius;
+            if(q.s>=s&&q.error<=1.+t.radius&&std::abs(lateral)<.5&&t.kind=="car"&&v>=-.3) {
+                if(gap<f.lead) {f.lead=gap;f.leadSpeed=std::max(v,0.);}
+                continue;
+            }
+            if(t.kind=="barrier") {
+                if(q.s>=s&&q.error<2.+t.radius) hits.push_back({q.s-s,q.offset,t.radius});
+                continue;
+            }
+            // Sweep constant-velocity predictions against the lane over 5 s.
+            // Occupancy at the current position is always considered.
+            for(int i=0;i<=(prediction?20:0);++i) {
+                double dt=i*.25;
+                auto future=route.project({p.x+dt*t.vx,p.y+dt*t.vy},s-2,s+45);
+                if(future.s<s||future.error>1.25+t.radius) continue;
+                double d=future.s-s-front-t.radius;
+                if(i>0&&d>std::max(3.,f.speed)*(dt+2)+2) continue;
+                // Avoid reacting to an adjacent car whose predicted lane
+                // entry is behind the ego rear even at 80% of current speed.
+                // Keep every current overlap and all pedestrian hypotheses.
+                if(i>0&&t.kind=="car"&&future.s+t.radius+1.35<s+.8*f.speed*dt) continue;
+                if(d<f.conflict) { f.conflict=d;f.eta=dt; }
+                break;
+            }
+        }
+        for(auto& p:o.occupied) {
+            if(!std::isfinite(p.x)||!std::isfinite(p.y)||std::abs(p.x)>1e6||std::abs(p.y)>1e6||
+               distance(p,{o.ego.x,o.ego.y})>40) continue;
+            cells[{int(std::floor(p.x*10)),int(std::floor(p.y*10))}]=o.time;
+        }
+        std::erase_if(cells,[&](auto& item){return o.time-item.second>.6;});
+        for(auto& [cell,stamp]:cells){
+            Point p{(cell.first+.5)/10.,(cell.second+.5)/10.};
+            auto q=route.project(p,s,s+30);
+            if(q.s>=s&&q.error<1.85) hits.push_back({q.s-s,q.offset,0});
+        }
+        candidates(hits,lateralPosition,f);
+    }
+};
+Driver::Driver(const Network& roads,const std::string& weights)
+    :state(std::make_unique<State>()),roads(roads){
+    if(!weights.empty()) {
+        auto model=std::make_shared<Forest>();
+        model->load(weights);policy=model;
+    }
+}
+Driver::Driver(const Network& roads,std::shared_ptr<const Forest> forest)
+    :state(std::make_unique<State>()),roads(roads),policy(std::move(forest)){}
+Driver::~Driver()=default;
+void Driver::reset(){state=std::make_unique<State>();label={};raw={};}
+void Driver::goal(Point p){
+    state->target=p;state->route={};state->s=0;state->controls.clear();
+}
+std::vector<Point> Driver::occupied() const {
+    std::vector<Point> points;
+    for(auto& [cell,t]:state->cells) points.push_back({(cell.first+.5)/10.,(cell.second+.5)/10.});
+    return points;
+}
+Action Driver::step(const Observation& o) {
+    Action a;
+    auto& w=*state;
+    label={};raw={};
+    auto halt=[&](std::string reason,bool veto=true) {
+        a.speed=0;a.steer=0;a.intervention=veto;a.reason=reason;a.mode="STOP";return a;
+    };
+    if(!w.target) return halt("no goal",false);
+    if(!o.valid||!finitePose(o.ego)||!(o.confidence>=.2)||!std::isfinite(o.time)||
+        !std::isfinite(o.visible)||o.visible<=0)
+        return halt("invalid camera observation");
+    double dt=w.last?o.time-*w.last:.1;
+    if(dt<=0) return halt("stale camera observation");
+    w.last=o.time;
+    if(dt>.5) return halt("camera update timeout");
+    if(w.route.points.empty()) w.route=plan(roads,o.ego,*w.target);
+    w.detour(roads,o);
+    auto& r=w.route;
+    if(r.points.empty()) return halt("no reachable lane");
+    a.path=r.points;
+    if(r.length()<.35) return halt("at destination",false);
+    auto here=r.project({o.ego.x,o.ego.y},w.s-3,w.s+12);
+    if(here.error>4.5) return halt("off route");
+    w.s=std::max(w.s,here.s);
+    Inputs f;
+    f.speed=std::max(0.,o.ego.speed); f.confidence=std::clamp(o.confidence,0.,1.);
+    f.limit=10; f.visible=std::clamp(o.visible,0.,horizon);
+    f.goal=std::min(horizon,r.length()-w.s);f.offset=here.error;
+    for(double s:r.junctions) if(s>w.s-3) f.junction=std::min(f.junction,std::max(0.,s-w.s));
+    for(double s=w.s;s<std::min(r.length()-2.,w.s+14);s+=.75) {
+        auto p=r.at(s),q=r.at(s+1),b=r.at(s+2);
+        f.curve=std::max(f.curve,std::abs(wrap(angle(q,b)-angle(p,q))));
+    }
+    w.signals(o,f,dt);w.motion(o,f,here.offset);
+    label={f.values(),expert(f)};
+    raw=policy?policy->predict(label.x):label.expert;
+    a.speed=raw.speed;a.mode=modes[raw.mode];a.confidence=raw.confidence;
+    a.reason=policy?"imitation":"expert";
+    if(raw.mode==WAIT) a.speed=0;
+    supervise(a,f);
+    if(w.shift!=0) a.speed=std::min(a.speed,3.5);
+    if(f.goal<.35) {a.mode="ARRIVE";a.speed=0;a.reason="at destination";}
+    // Rear-axle pure pursuit with bounded steering rate and a short arc
+    // preview. Lookahead shrinks on tight curves and near the goal.
+    double look=std::clamp(3.+.4*f.speed-8*f.curve,2.8,6.);
+    Point target=w.preview(std::min(w.s+look,r.length())), ego{o.ego.x,o.ego.y,o.ego.z};
+    double alpha=wrap(angle(ego,target)-o.ego.yaw);
+    double cmd=std::atan2(4.8*std::sin(alpha),std::max(.6,distance(ego,target)));
+    w.steer=std::clamp(std::clamp(cmd,-.52,.52),w.steer-dt,w.steer+dt);
+    a.steer=w.steer;
+    for(double s=w.s;s<r.length()&&s<w.s+20;s+=.5) a.plan.push_back(w.preview(s));
+    a.plan.push_back(w.preview(std::min(w.s+20,r.length())));
+    return a;
+}
+}

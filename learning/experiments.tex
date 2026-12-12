@@ -1,0 +1,60 @@
+\section{Closed-loop imitation under synthetic observations}
+\label{sec:policy-experiments}
+
+Can a small model reproduce the expert's tactical choices when its own
+decisions change the observations it receives? We isolated this question
+with a 10\,Hz bicycle simulation. The simulator supplied exact vehicle poses
+and range-limited object and control observations. Both drivers used the
+same lane planner, steering controller, acceleration limits and speed
+supervisor. These trials bypassed the camera renderer and SLAM. Their
+results describe the policy under simplified observations.
+
+\paragraph{Demonstrations.}
+The expert generated 13,086 labels on 70 drives (seeds 100--169). We then
+ran the initial clone on 20 new drives (200--219) and asked the expert to
+label every valid state visited. This single round of dataset aggregation
+added 3,705 labels, including states reached after supervisory corrections.
+The combined set contained 6,614 cruise, 1,645 follow, 749 yield, 809 stop,
+1,431 wait, 3,088 arrival and 2,455 caution labels. We refit 13 bootstrapped
+trees of depth at most 12. Splits minimized speed squared error plus nine
+times sample-weighted maneuver Gini impurity. Each of the 18 inputs was a
+relative measurement or derived driving state. The majority class selected
+the maneuver, and the trees voting for it supplied the mean speed request.
+
+\paragraph{Paired tests.}
+Seeds 3000--3029 supplied three new episodes each for cruising, bends,
+stop signs, lights, following, pedestrians, yielding to cross traffic,
+temporary barriers, reduced visibility and observation loss. A successful
+drive stopped within 0.65\,m of its goal in 45\,s, without sampled contact,
+lateral error above 0.9\,m or a speed, red-light or stop violation.
+An intervention counts a continuous run of supervisory overrides, including
+ordinary speed reductions and responses to missing observations.
+
+\begin{center}
+\small
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Driver & Actor forecast & Success (95\% Wilson) & Contacts & Overrides/km \\
+\midrule
+Expert & 5\,s & 30/30 (88.6--100\%) & 0 & 13.36 \\
+Imitation & 5\,s & 30/30 (88.6--100\%) & 0 & 11.79 \\
+Expert & Current only & 29/30 (83.3--99.4\%) & 1 & 13.36 \\
+Imitation & Current only & 28/30 (78.7--98.2\%) & 1 & 13.70 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+With prediction, both drivers averaged 18.10\,s over the same 30 tasks
+and each covered 2.545\,km. The supervisor changed 90 of 5,459 imitation
+commands and 161 of 5,461 expert commands. On valid observations from its
+own drives, the clone agreed with the expert's maneuver on 99.69\% of
+frames. Its mean absolute speed error before supervision was 0.032\,m/s,
+rising to 0.302\,m/s in one following episode (3024).
+
+Suppressing future actor samples while retaining current detections led
+both drivers to hit the pedestrian on seed 3025. The clone also timed out
+at a yield on seed 3016. This ablation kept the original weights, so it
+also tested a change in the learner's input distribution. With only three
+examples per scenario family, the episode-level intervals are descriptive.
+Shared supervision, accurate observations and repeated scenario templates
+limit what these scores establish about driving with camera errors.
