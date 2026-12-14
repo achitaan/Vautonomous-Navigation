@@ -131,3 +131,45 @@ offset = dy * math.cos(pose["yaw"]) - dx * math.sin(pose["yaw"])
 angle = math.atan2(2 * 2.4 * offset, dx * dx + dy * dy)
 assert math.isclose(angle, sample["command_steer"], abs_tol=.00025)
 print("Verified the speed cap and steering request in the green-light example.")
+
+# Verify the reward-based controller comparisons and the replay independently.
+rl = root / "rl"
+history = read(rl / "training.csv")
+assert len(history) == 16 and int(history[-1]["steps"]) == 490084
+assert sum(int(r["trials"]) for r in history) == 1536
+paired = {}
+for file in rl.glob("*-ideal.csv"):
+    for row in read(file):
+        key = tuple(row[k] for k in ("map", "seed", "goal", "offset_m", "yaw_rad"))
+        group = paired.setdefault(key, {})
+        assert row["policy"] not in group
+        group[row["policy"]] = row
+assert len(paired) == 54
+for group in paired.values():
+    assert set(group) == {"reference", "rl", "zero"}
+    assert group["zero"]["outcome"] != "arrived"
+    assert group["rl"]["outcome"] == group["reference"]["outcome"]
+for label, expected in (("reference", 8.8), ("rl", 5.6)):
+    drives = [group[label] for group in paired.values()]
+    arrived = [r for r in drives if r["outcome"] == "arrived"]
+    assert len(arrived) == 51 and sum(r["outcome"] == "collision" for r in drives) == 1
+    assert sum(r["outcome"] == "time_limit" for r in drives) == 2
+    assert round(100 * mean(float(r["rms_m"]) for r in arrived), 1) == expected
+stereo = read(rl / "cedar-stereo.csv")
+assert len(stereo) == 4
+for row in stereo:
+    trace = read(rl / f"cedar-stereo-{row['seed']}-{row['goal']}-{row['policy']}.csv")
+    assert len(trace) == int(row["steps"]) and trace[-1]["outcome"] == row["outcome"] == "arrived"
+    assert math.isclose(float(row["reward"]), sum(float(t["reward"]) for t in trace))
+    assert math.isclose(float(row["rms_m"]), math.sqrt(mean(float(t["cross_track_m"])**2 for t in trace)))
+with gzip.open(root / "handling/alder_rl/snapshots.jsonl.gz", "rt") as stream:
+    frames = [json.loads(line) for line in stream]
+assert len(frames) == 579 and all(s["steering_policy"] == "VD_STEER_1" for s in frames)
+for s in frames:
+    if s["reason"] == "at destination":
+        assert "steering_terms" not in s
+        continue
+    assert len(s["steering_terms"]) == 5
+    request = max(-.52, min(.52, sum(s["steering_terms"])))
+    assert abs(request - s["command_steer"]) < .00031  # angles logged to four decimals
+print("Verified 54 paired starts, four stereo episodes and the native RL steering trace.")

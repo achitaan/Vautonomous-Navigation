@@ -127,6 +127,7 @@ def build():
         ("farm", "highlands", "Steering update"),
         ("farm_early", "highlands", "Early steering test"),
         ("alder", "cedar", "Turn update"),
+        ("alder_rl", "cedar", "RL steering"),
         ("alder_before", "cedar", "Before turn update"),
         ("farm_cpu", "cedar", "Lane alignment"),
         ("fuel_cpu", "cedar", "Signal approach"),
@@ -213,6 +214,12 @@ def build():
         fixtures=table("vision/controls.csv"),
         policy=policy,
         training=read("policy/training.json"),
+        rl=dict(
+            history=table("rl/training.csv"),
+            ideal=[row for key in ("cedar", "circuit", "highlands")
+                   for row in table("rl/" + key + "-ideal.csv")],
+            stereo=table("rl/cedar-stereo.csv"),
+        ),
     )
 
 

@@ -166,7 +166,7 @@ function Decision({ f }) {
                 Number.isFinite(f.target) ? fmt(f.target, 1) + ' km/h' : '—',
               ],
               [
-                q?.command_steer != null ? 'Steer command' : 'Steering angle',
+                q?.steering_terms ? 'RL steering' : q?.command_steer != null ? 'Steer command' : 'Steering angle',
                 degrees(q?.command_steer ?? q?.steering),
               ],
               ...(d ? [['Expert reference', name(d.expert) + ' · ' + speed(d.expertSpeed)]] : []),
@@ -307,11 +307,12 @@ function Planning({ f }) {
           </div>
         )}
       </Block>
-      <Block title="Local steering">
+      <Block title={q?.steering_policy ? 'RL steering' : 'Local steering'}>
         <Rows
           rows={[
             ['Local plan', metres(dist(q?.plan))],
-            ['Lookahead', metres(d?.look)],
+            [q?.steering_policy ? 'Preview distances' : 'Lookahead',
+             q?.steering_policy ? '3, 6, 12 m' : metres(d?.look)],
             ['Offset chosen', metres(d?.shift)],
             ['Steering request', degrees(q?.command_steer)],
             ...(q?.lane
@@ -325,9 +326,21 @@ function Planning({ f }) {
             ...(Number.isFinite(f.cross) ? [['Cross-track error', fmt(f.cross) + ' m']] : []),
           ]}
         />
-        <p>The ring marks the path target. Near the stop, steering follows the final tangent.</p>
+        {q?.steering_terms ? (
+          <p>The ring marks the reference target. The learned controller combines five inputs.</p>
+        ) : q?.steering_policy ? (
+          <p>Steering returns to the stop controller at the destination.</p>
+        ) : (
+          <p>The ring marks the path target. Near the stop, steering follows the final tangent.</p>
+        )}
       </Block>
-      <Block title="In-lane alternatives">
+      {q?.steering_terms ? (
+        <Block title="Steering contributions">
+          <Rows rows={['Lateral error', 'Heading error', '3 m preview', '6 m preview', '12 m preview']
+            .map((label, i) => [label, degrees(q.steering_terms[i])])} />
+          <p>Positive angles turn left. The sum is limited to ±29.8°.</p>
+        </Block>
+      ) : <Block title="In-lane alternatives">
         {d?.candidates?.length ? (
           <>
             <div className="choices">
@@ -362,7 +375,7 @@ function Planning({ f }) {
         ) : (
           <p>Candidate scores were unavailable at this frame.</p>
         )}
-      </Block>
+      </Block>}
     </div>
   )
 }

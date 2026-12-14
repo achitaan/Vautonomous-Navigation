@@ -9,7 +9,7 @@ import {
   Route,
   Camera,
 } from 'lucide-react'
-import { fmt, mean, runs, policy, training, fixtures, mapTests, csv } from './data'
+import { fmt, mean, runs, policy, training, fixtures, mapTests, csv, rl } from './data'
 
 export function Library({ all, opened, open, comparing, cancel }) {
   const [group, setGroup] = useState('All runs'),
@@ -201,13 +201,16 @@ function Handling({ open, code, before, time, title, action }) {
         before.outcome +
         ' → ' +
         drive.outcome +
+        (code === 'alder_rl'
+          ? '. Native stereo runs with imitation speed control. Solid lines show learned steering. Dashed lines show pure pursuit'
+          : '') +
         (code === 'alder_gazebo'
           ? '. At 24 s the light turns green. Open Decisions to see how the controller limits the voted speed for the bend'
           : '') +
         (code === 'lake_cpu'
           ? '. Both traffic yielding and the driver’s memory of stopped cars changed'
           : '') +
-        '. Solid lines show the update. Dashed lines show the previous drive at the same elapsed time.'
+        (code === 'alder_rl' ? '.' : '. Solid lines show the update. Dashed lines show the previous drive at the same elapsed time.')
       }
       action={
         <button className="btn primary" onClick={() => open(drive, time, before)}>
@@ -230,7 +233,7 @@ function Handling({ open, code, before, time, title, action }) {
           <tbody>
             {[a, b].map((s, i) => (
               <tr key={i}>
-                <td>{i ? 'Updated' : 'Previous'}</td>
+                <td>{code === 'alder_rl' ? (i ? 'RL steering' : 'Pure pursuit') : (i ? 'Updated' : 'Previous')}</td>
                 <td>{fmt(s.peak_cross_track_m)} m</td>
                 <td>{fmt(s.rms_cross_track_m)} m</td>
                 <td>{fmt(s.peak_request_deg, 1)}°</td>
@@ -247,7 +250,7 @@ export function Reports({ open, pair }) {
   const [type, setType] = useState('Route tests')
   const [scenario, setScenario] = useState('All scenarios')
   const subset = policy.filter((p) => scenario === 'All scenarios' || scenario === p.scenario)
-  const pages = ['Route tests', 'Stereo vision', 'Policy trials', 'Short drives']
+  const pages = ['Route tests', 'Stereo vision', 'Policy trials', 'Short drives', 'RL steering']
   const scores = [
     [Flag, 'Current Cedar tests', passed(current), current.length, 0],
     [Route, 'Native farm drives', passed(nat), nat.length, 0],
@@ -291,6 +294,7 @@ export function Reports({ open, pair }) {
           </button>
         ))}
       </div>
+      {type === pages[4] && <SteeringResults open={open} />}
       {type === pages[0] && (
         <>
           <Handling
@@ -478,7 +482,7 @@ export function Reports({ open, pair }) {
           </Group>
           <Group
             title="Native Gazebo drives"
-            desc="Six repetitions of one 65 m approach. These drives share the same farm destination. All stopped within tolerance."
+            desc="Eight recordings of one 65 m approach. These drives share the same farm destination. All stopped within tolerance."
           >
             <div className="tablewrap">
               <table>
@@ -775,6 +779,78 @@ export function Reports({ open, pair }) {
           </div>
         </Group>
       )}
+    </>
+  )
+}
+
+function SteeringResults({ open }) {
+  const series = [
+    ['Ideal sensors · all maps', rl.ideal],
+    ['Stereo · Foxglove Farm', rl.stereo.filter((r) => r.goal === 0)],
+    ['Stereo · Alder Village', rl.stereo.filter((r) => r.goal === 2)],
+  ]
+  return (
+    <>
+      <Group
+        title="Steering policy · paired Gymnasium trials"
+        desc="Three maps, three traffic seeds and varied starts for ideal sensors. The two stereo pairs used seed 41 and a centred start. Errors and total wheel motion are averages over arrivals only."
+        action={<button className="btn" onClick={() => csv('rl-trials', [...rl.ideal, ...rl.stereo])}>
+          <Download />Export trials
+        </button>}
+      >
+        <div className="tablewrap">
+          <table>
+            <thead>
+              <tr>{['Test', 'Controller', 'Arrivals', 'Contacts', 'Timeouts', 'RMS lateral error', 'Wheel travel']
+                .map((k) => <th key={k}>{k}</th>)}</tr>
+            </thead>
+            <tbody>
+              {series.flatMap(([label, data]) => ['reference', 'rl'].map((key) => {
+                const group = data.filter((r) => r.policy === key)
+                const count = (outcome) => group.filter((r) => r.outcome === outcome).length
+                const arrived = group.filter((r) => r.outcome === 'arrived')
+                return (
+                  <tr key={label + key}>
+                    <td>{label}</td>
+                    <td>{key === 'rl' ? 'RL steering' : 'Pure pursuit'}</td>
+                    <td>{arrived.length} / {group.length}</td>
+                    <td>{count('collision')}</td>
+                    <td>{count('time_limit')}</td>
+                    <td>{fmt(mean(arrived.map((r) => r.rms_m)) * 100, 1)} cm</td>
+                    <td>{fmt(mean(arrived.map((r) => r.wheel_travel_rad)))} rad</td>
+                  </tr>
+                )
+              }))}
+            </tbody>
+          </table>
+        </div>
+        <p>Both controllers timed out twice at Lake Haven and made contact once at Alder Village in Highlands. The CSV includes the zero-steering control.</p>
+      </Group>
+      <Handling
+        open={open}
+        code="alder_rl"
+        before={runs.find((r) => r.handling === 'alder')}
+        time={278}
+        title="Alder Village · native simulator replay"
+        action="Inspect RL steering"
+      />
+      <Group
+        title="Training · arrivals per generation"
+        desc="32 candidate policies per generation. Each drove three routes without traffic. Bar height shows the fraction that reached a stop at the destination."
+        action={<button className="btn" onClick={() => csv('rl-training', rl.history)}>
+          <Download />Training CSV
+        </button>}
+      >
+        <div className="rlHistory">
+          {rl.history.map((r) => (
+            <div key={r.generation} title={'Mean return ' + fmt(r.mean_return)}>
+              <b>{r.arrivals}</b>
+              <i style={{height: (r.arrivals / r.trials) * 76 + 'px'}} />
+              <small>{r.generation}</small>
+            </div>
+          ))}
+        </div>
+      </Group>
     </>
   )
 }

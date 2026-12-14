@@ -73,6 +73,7 @@ def score(key, source, folder):
             or s["source"] != first["source"]
             or s["manual"]
             or s["policy"] != first["policy"]
+            or s.get("steering_policy") != first.get("steering_policy")
         ):
             raise ValueError("Expected one autonomous 10 Hz drive to one goal")
         if (
@@ -142,6 +143,8 @@ def score(key, source, folder):
         and abs(end["speed"]) < 0.05
         and miss <= 1.5,
     )
+    if "steering_policy" in first:
+        summary["steering_policy"] = first["steering_policy"]
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / "trace.csv").open("w") as f:
         writer = csv.DictWriter(f, fieldnames=list(end), lineterminator="\n")

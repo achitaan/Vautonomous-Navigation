@@ -8,6 +8,30 @@
 
 namespace vd {
 using namespace std;
+// Scoring only. Compare the oriented ego footprint with other road users and barriers.
+static bool overlaps(const Pose &rear, const Pose &b, double length, double width) {
+    double dx = b.x - rear.x - 1.2 * cos(rear.yaw), dy = b.y - rear.y - 1.2 * sin(rear.yaw);
+    for (double t : {rear.yaw, b.yaw})
+        for (double a : {t, t + 1.5707963267948966}) {
+            double extent = 2.05 * abs(cos(a - rear.yaw)) + .9 * abs(sin(a - rear.yaw)) +
+                            length * .5 * abs(cos(a - b.yaw)) + width * .5 * abs(sin(a - b.yaw));
+            if (abs(dx * cos(a) + dy * sin(a)) > extent)
+                return false;
+        }
+    return true;
+}
+bool contact(const Pose &rear, const vector<Actor> &actors, const vector<Prop> &props) {
+    for (const auto &a : actors) {
+        bool person = a.kind == "person";
+        if (overlaps(rear, a.pose, person ? .5 : 4.1, person ? .5 : 1.8))
+            return true;
+    }
+    for (const auto &p : props)
+        if (p.kind == "barrier" && overlaps(rear, {p.x, p.y, p.yaw}, p.w, p.d))
+            return true;
+    return false;
+}
+
 void Vehicle::step(double speed, double steer, double dt, bool emergency) {
     if (!isfinite(dt) || dt <= 0 || dt > .25 || !isfinite(speed) || !isfinite(steer))
         throw invalid_argument("Invalid control");

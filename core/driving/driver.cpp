@@ -102,6 +102,7 @@ struct TimedTrack {
 struct Driver::State {
     std::optional<Point> target;
     Route route;
+    Inputs latestInputs;
     double s = 0, steer = 0, limit = defaultLimit, shift = 0, lateralStart = 0;
     std::optional<double> last;
     double replanAfter = 0;
@@ -391,6 +392,35 @@ std::vector<Point> Driver::occupied() const {
         points.push_back({(cell.first + .5) / 10., (cell.second + .5) / 10.});
     return points;
 }
+double Driver::speedCeiling() const {
+    const auto &f = state->latestInputs;
+    if (!trace.planned || f.goal < .35)
+        return 0;
+    Action a;
+    a.speed = state->shift == 0 ? 10. : 3.5;
+    supervise(a, f);
+    return a.speed;
+}
+SteeringInput Driver::steeringInput(const Observation &o) const {
+    const auto &w = *state;
+    if (!trace.planned || !o.valid || !finitePose(o.ego))
+        return {};
+    const auto &r = w.route;
+    auto here = r.project({o.ego.x, o.ego.y}, w.s - 3, w.s + 12);
+    auto unit = [](double v) { return float(std::clamp(v, -1., 1.)); };
+    auto lateral = [&](double ahead) {
+        double station = w.s + ahead;
+        auto target = w.preview(std::min(station, r.length()));
+        if (station > r.length())
+            target = advance(target, angle(r.at(r.length() - 1.), r.points.back()),
+                             station - r.length());
+        return unit(((target.y - o.ego.y) * std::cos(o.ego.yaw) -
+                     (target.x - o.ego.x) * std::sin(o.ego.yaw)) / ahead);
+    };
+    return {unit(-here.offset / 2.), unit(wrap(here.yaw - o.ego.yaw)),
+            lateral(3), lateral(6), lateral(12), unit(o.ego.speed / 10.), unit(o.confidence)};
+}
+
 Action Driver::step(const Observation &o) {
     Action a;
     auto &w = *state;
@@ -455,6 +485,7 @@ Action Driver::step(const Observation &o) {
     trace.shift = w.shift;
     trace.rememberedCells = static_cast<int>(w.cells.size());
     trace.rememberedTracks = static_cast<int>(w.actors.size());
+    w.latestInputs = f;
     label = {f.values(), expert(f)};
     raw = policy ? policy->predict(label.x, trace.votes, trace.winningSplits) : label.expert;
     a.speed = raw.speed;

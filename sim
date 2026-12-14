@@ -94,6 +94,16 @@ launch(){
     exec node "$web/server.mjs" "${model[@]}" "${opts[@]}"
 }
 case "$action" in
+    rl)
+        if [[ "${1:-}" == setup ]]; then exec bash learning/rl/setup.sh; fi
+        if [[ ! -x build/rl-venv/bin/python || ! -f build/rl-native/CMakeCache.txt ]]; then
+            echo 'Run ./sim rl setup first.' >&2
+            exit 2
+        fi
+        if [[ "${1:-}" == test ]]; then
+            exec build/rl-venv/bin/python -m unittest learning.rl.test_env -v
+        fi
+        exec build/rl-venv/bin/python -m learning.rl "$@" ;;
     setup)
         [[ -r "$VSLAM_ROOT/requirements-lock.txt" ]] || { echo 'Point VSLAM_ROOT at the sibling Visual-SLAM checkout.' >&2; exit 2; }
         if ! command -v cmake >/dev/null; then
@@ -195,12 +205,15 @@ case "$action" in
         cat <<'USAGE'
 ./sim setup                      Install local tools, build and train
 ./sim build | train | test       Rebuild, refit the policy, or run the test suite
+./sim rl setup | test            Build or test the optional Gymnasium steering task
+./sim rl train | evaluate        Fit a steering policy or run paired trials
 ./sim lab [--map NAME]           Live Gazebo tests and telemetry on /lab (Highlands)
 ./sim telemetry                  Export a self-contained offline results viewer
 ./sim start [options]            Launch native Gazebo and RViz, paused
 ./sim drive [options]            Launch with the car moving
   --manual | --autonomous        Keyboard or learned driving (default)
   --expert                       Use the rules-based driver
+  --rl-steering FILE             Opt in to a trained steering checkpoint
   --map NAME                     cedar (default), highlands or circuit
   --destination N                Destination index from ./sim check-map NAME
   --seed N --closure --empty     Change scenery, add barriers, or remove traffic

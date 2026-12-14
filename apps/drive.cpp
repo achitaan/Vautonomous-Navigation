@@ -1,5 +1,5 @@
 #include "core/driving/driver.hpp"
-#include "core/perception/registration.hpp"
+#include "core/perception/stereo_state.hpp"
 #include "core/perception/vision.hpp"
 #include "gazebo.hpp"
 #include "inspector.hpp"
@@ -30,6 +30,7 @@ string env(const char *name, string fallback) {
 }
 struct Options {
     int frames = 0, goal = 0, seed = 41, width = 960;
+    optional<driving::SteeringPolicy> steering;
     string runtime = "build/live", weights = "", gazebo, control, mapName = env("VD_MAP", "cedar");
     bool manual = false, closure = false, traffic = true, autoplay = false;
     Options(int argc, char **argv) {
@@ -62,6 +63,8 @@ struct Options {
                 width = stoi(value());
             else if (arg == "--runtime")
                 runtime = value();
+            else if (arg == "--rl-steering")
+                steering.emplace(value());
             else if (arg == "--policy")
                 weights = value();
             else if (arg == "--gazebo")
@@ -154,30 +157,10 @@ struct Controls {
             partial.clear();
     }
 };
-// Used by the scorer and spectator only. No references to this struct cross
-// the observation boundary. Ground-truth collision checks use oriented boxes.
-bool overlaps(const Pose &rear, const Pose &b, double length, double width) {
-    double dx = b.x - rear.x - 1.2 * cos(rear.yaw), dy = b.y - rear.y - 1.2 * sin(rear.yaw);
-    for (double t : {rear.yaw, b.yaw})
-        for (double a : {t, t + 1.5707963267948966}) {
-            double extent = 2.05 * abs(cos(a - rear.yaw)) + .9 * abs(sin(a - rear.yaw)) +
-                            length * .5 * abs(cos(a - b.yaw)) + width * .5 * abs(sin(a - b.yaw));
-            if (abs(dx * cos(a) + dy * sin(a)) > extent)
-                return false;
-        }
-    return true;
-}
-struct Episode {
+struct Episode : perception::StereoState {
     Vehicle car;
     Traffic traffic;
-    Observation obs;
-    Pose raw;
-    perception::LaneRegistration registration;
-    perception::LaneEstimate lane;
-    bool matched = false, lampMatched = false, edgeMatched = false;
-    double travelCorrection = 0;
     Action a;
-    vector<Point> landmarks;
     double time = 0, latency = 0;
     long long cameraNs = 0;
     int index = 0, selected = -1;
@@ -248,6 +231,16 @@ struct Episode {
         points(s, obs.occupied);
         if (index > 0 && controller)
             writeInspector(s, obs, a, (c.manual || c.emergency) ? nullptr : controller);
+        if (opt.steering && !c.manual && !c.emergency) {
+            s << R"(,"steering_policy":"VD_STEER_1")";
+            if (controller && controller->audit().planned && a.reason != "at destination") {
+                auto terms = opt.steering->contributions(controller->steeringInput(obs));
+                s << R"(,"steering_terms":[)" << terms[0];
+                for (size_t i = 1; i < terms.size(); ++i)
+                    s << ',' << terms[i];
+                s << ']';
+            }
+        }
         if (detail) {
             s << ",\"landmarks\":";
             points(s, landmarks);
@@ -284,6 +277,11 @@ int main(int argc, char **argv) try {
         fcntl(STDIN_FILENO, F_SETFL, fcntl(STDIN_FILENO, F_GETFL, 0) | O_NONBLOCK);
     Episode e(world, opt);
     const Pose start = e.car.pose;
+    auto decide = [&]() {
+        e.a = driver.step(e.obs);
+        if (opt.steering && driver.audit().planned && e.a.reason != "at destination")
+            e.a.steer = (*opt.steering)(driver.steeringInput(e.obs));
+    };
     auto publish = [&]() {
         auto state = e.snapshot(c, opt, interactive, &driver);
         if (native)
@@ -319,7 +317,7 @@ int main(int argc, char **argv) try {
                     e.a.mode = "MANUAL";
                     e.a.reason = "keyboard";
                 } else
-                    e.a = driver.step(e.obs);
+                    decide();
             }
         }
         lastPause = c.paused;
@@ -360,28 +358,10 @@ int main(int argc, char **argv) try {
             e.car.pose.z = elevation(e.car.pose.x, e.car.pose.y);
         } else
             f = cameras->capture(e.car.pose, e.traffic.actors, e.time, opt.width);
-        e.obs = vision.process(f, start);
-        e.landmarks = vision.landmarks();
-        e.raw = e.obs.ego;
-        e.travelCorrection =
-            e.registration.correctTravel(e.raw, e.obs.valid && e.obs.confidence >= .45, e.a.speed);
-        e.lane = perception::estimateLane(f);
-        e.matched = e.obs.valid && e.obs.confidence >= .45 &&
-                    e.registration.update(world.network, e.raw, e.lane);
-        e.edgeMatched = !e.matched && e.obs.valid && e.obs.confidence >= .45 &&
-                        e.registration.matchBend(world.network, e.raw, f);
-        e.lampMatched = e.registration.matchStoppedLamp(world.network, e.obs);
-        e.registration.apply(e.obs, e.landmarks);
+        e.update(vision, f, world.network, start, e.a.speed);
         if (!c.manual && !c.emergency)
-            e.a = driver.step(e.obs);
-        for (auto &a : e.traffic.actors) {
-            bool person = a.kind == "person";
-            if (overlaps(e.car.pose, a.pose, person ? .5 : 4.1, person ? .5 : 1.8))
-                e.collision = true;
-        }
-        for (auto &p : world.props)
-            if (p.kind == "barrier" && overlaps(e.car.pose, {p.x, p.y, p.yaw}, p.w, p.d))
-                e.collision = true;
+            decide();
+        e.collision |= contact(e.car.pose, e.traffic.actors, world.props);
         e.latency = chrono::duration<double, milli>(Clock::now() - began).count();
         ++e.index;
         publish();

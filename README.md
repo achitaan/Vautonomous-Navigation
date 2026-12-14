@@ -4,6 +4,12 @@ A stereo-vision car simulator for **Gazebo Fortress, ROS 2 Humble and RViz**. Pi
 
 ![A recorded Gazebo frame on the Cedar Valley farm road](docs/cedar.jpg)
 
+## Reinforcement learning
+
+Run `./sim rl setup` once, then `./sim rl test`, `./sim rl train` and `./sim rl evaluate`. The [Gymnasium guide](learning/rl/README.md) covers steering, joint speed and steering, and stereo observations.
+
+Choose **Results → RL steering** in the viewer to compare paired trials. **Inspect RL steering → Pathfinding** opens the native CPU replay at a turn. To drive with the archived policy after simulator setup, run `./sim drive --cpu --destination 2 --rl-steering results/rl/steering.txt`. Pure pursuit remains the default. Both controllers reached 51 of 54 goals in ideal-sensor tests with traffic. Learned steering made more corrections and lost accuracy on the straight stereo test.
+
 ## Live test console
 
 Run `./sim lab` after setup, then open the local address ending in `/lab` printed by the launcher in the **cloud desktop** browser. The default map is Cedar Highlands. The command starts Gazebo Fortress, ROS 2 Humble, the stereo estimator, the C++ controller and a loopback web server. The server presents Gazebo camera frames, measured poses and the driver's world model. The browser does no driving simulation.
@@ -38,7 +44,7 @@ Choose **Results → Inspect braking** to open frame 104 of the Highlands decisi
 
 Older runs show only the data available at recording time. To compare the original and updated tracker, open **Results → Stereo vision → Compare tracks**. The single oncoming-car test had 19 frames with duplicate tracks originally and zero with the updated association rules. Both detected the car in 140 of 164 frames.
 
-**Run library** contains 91 recordings including two startup checks, earlier failures and the steering tests. Compare two traces by elapsed simulation time, jump to decision changes and inspect individual frames. The recordings with chase footage are labeled Recorded drive, Signal trial and Village drive. Other recordings show logged positions with available measurements. **Results** separates the 120 synthetic policy tests, camera trials and perception checks. See [the experiment notes](results/gazebo/README.md) for protocols.
+**Run library** contains 92 recordings including two startup checks, earlier failures and the steering tests. Compare two traces by elapsed simulation time, jump to decision changes and inspect individual frames. The recordings with chase footage are labeled Recorded drive, Signal trial and Village drive. Other recordings show logged positions with available measurements. **Results** separates the 120 synthetic policy tests, camera trials and perception checks. See [the experiment notes](results/gazebo/README.md) for protocols.
 
 For offline inspection, `./sim telemetry` builds `build/telemetry/Vautonomous-Telemetry.html` with the data and fonts embedded. Open that file in a browser or serve its directory locally. **Import log** accepts one JSONL drive and its optional `.world` file selected together. For multi-episode files it opens the final episode. New imports stay in the tab. The chart clock is simulated time. Frame time includes wall-clock processing and may include initialization for the first frame.
 
@@ -122,7 +128,7 @@ For the optional Chromium integration test, launch `./sim start --cpu --map high
 - A native C++20 program owns the episode clock. The driver uses the road map, one starting pose, camera observations and its prior commands. No lidar stream, live simulation pose, NPC list or signal schedule goes to the driving policy.
 - [Stereo perception](integrations/visual_slam/README.md) calls the existing Python SharedSlam via a socket and transforms camera motion to the rear axle. C++ associates signs and road users, maintains a 60 m rolling grid and projects tracked motion for five seconds. The CPU backend provides three supplemental side and rear views. The native driver uses forward stereo.
 - [Camera alignment](core/perception/registration.cpp) corrects small errors using lane paint, a confirmed close red lamp at rest and a bounded speed prediction between valid camera poses. All tracks, landmarks and detections move into the same map frame. The estimator stays separate.
-- [Route planning](core/driving/route.cpp) searches directed right-hand lanes and joins them with tangent-continuous cubic curves. Changing the destination during a turn preserves the remaining connector when the car is already committed. A local planner checks in-lane offsets and can exclude a blocked link. A rules-based expert supplies labels for a 13-tree [imitation policy](learning/README.md). The controller combines the maneuver and requested speed with supervisory constraints and pure-pursuit steering. Learning is offline. No online reinforcement learning is claimed.
+- [Route planning](core/driving/route.cpp) searches directed right-hand lanes and joins them with tangent-continuous cubic curves. Changing the destination during a turn preserves the remaining connector when the car is already committed. A local planner checks in-lane offsets and can exclude a blocked link. A rules-based expert supplies labels for a 13-tree [imitation policy](learning/README.md). The controller combines the maneuver and requested speed with supervisory constraints and pure-pursuit steering. An optional policy trained with episodic rewards can replace pure pursuit. All weights stay fixed in the live simulator.
 - A separate scorer uses simulation state to measure contacts, position error and progress. Sampled overlaps cover traffic and barriers. Scenery meshes, every legal right-of-way interaction and continuous collision time are outside that score.
 
 ## Evidence and limits

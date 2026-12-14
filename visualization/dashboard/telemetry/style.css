@@ -1463,3 +1463,22 @@ td svg {
     justify-content: space-between;
   }
 }
+.rlHistory {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(23px, 1fr));
+  gap: 6px;
+  overflow-x: auto;
+  margin: 15px 20px 20px;
+}
+.rlHistory div {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  gap: 5px;
+  font-size: 12px;
+  text-align: center;
+}
+.rlHistory i {
+  background: var(--mint);
+  border-radius: 3px 3px 0 0;
+}

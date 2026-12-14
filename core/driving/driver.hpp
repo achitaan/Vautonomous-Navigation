@@ -1,6 +1,7 @@
 #pragma once
 #include "core/types.hpp"
 #include "policy.hpp"
+#include "steering.hpp"
 #include <memory>
 
 namespace vd {
@@ -48,5 +49,9 @@ class Driver {
     driving::Decision proposal() const { return raw; }
     const driving::Audit &audit() const { return trace; }
     std::vector<Point> occupied() const;
+    // Read after step(), with the same observation. No change to the planner clock.
+    driving::SteeringInput steeringInput(const Observation &) const;
+    // Upper bound for an external speed proposal, independent of expert/forest votes.
+    double speedCeiling() const;
 };
 } // namespace vd

@@ -238,3 +238,25 @@ def development_drives():
 
 
 development_drives()
+
+
+def steering_experiment():
+    history = read('rl/training.csv')
+    fig, (left, right) = plt.subplots(1, 2, figsize=(7.65, 2.12))
+    left.plot(col(history, 'generation'), col(history, 'mean_return'), 'o-', ms=3, color=green)
+    left.set(title='Training · 32 candidates per generation', xlabel='Generation',
+             ylabel='Mean return', xticks=[1, 4, 8, 12, 16])
+    for policy, color, label in [('reference', amber, 'Pure pursuit'), ('rl', green, 'Learned')]:
+        trace = read('rl/cedar-stereo-41-2-' + policy + '.csv')
+        right.plot(col(trace, 'time_s'), col(trace, 'cross_track_m'), color=color,
+                   label=label, lw=1.25)
+    right.set(title='Alder Village · Gymnasium stereo test',
+              xlabel='Simulated time (s)', ylabel='Lateral error (m)')
+    right.legend(frameon=False, loc='upper left', fontsize=7)
+    for ax in (left, right):
+        ax.grid(axis='y', color='#d2e3e0', lw=.45)
+        ax.margins(x=.02)
+    finish(fig, 'rl')
+
+
+steering_experiment()

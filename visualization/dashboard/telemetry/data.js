@@ -1,5 +1,5 @@
 const el = document.getElementById('dataset')
-export const { runs, images, worlds, policy, fixtures, training } = JSON.parse(el.textContent)
+export const { runs, images, worlds, policy, fixtures, training, rl } = JSON.parse(el.textContent)
 el.remove()
 
 export const fmt = (x, n = 2) => (Number.isFinite(x) ? x.toFixed(n) : '—')
@@ -229,6 +229,8 @@ export function exportRun(run) {
       ...run.rows[i],
       pose_error_m: f.error,
       steering_rad: f.q.steering,
+      steering_policy: f.q.steering_policy,
+      steering_terms_rad: f.q.steering_terms,
       cross_track_m: f.cross,
       raw_est_x: f.q.raw_estimate?.x,
       raw_est_y: f.q.raw_estimate?.y,
@@ -274,6 +276,8 @@ export function importText(text, name, world) {
       ['features', 'latency', 'target', 'confidence', 'visible', 'steering'].some(
         (k) => s[k] != null && !Number.isFinite(s[k]),
       ) ||
+      (s.steering_terms != null && (!Array.isArray(s.steering_terms) ||
+        s.steering_terms.length !== 5 || !s.steering_terms.every(Number.isFinite))) ||
       typeof s.tracking !== 'boolean' ||
       typeof s.mode !== 'string' ||
       typeof s.reason !== 'string' ||

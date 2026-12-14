@@ -1,0 +1,49 @@
+\section{Learning to steer from driving rewards}
+We kept the route planner and speed controller fixed and replaced the
+pure pursuit steering request with a policy learned from simulator rewards.
+The Gymnasium interface also supports joint speed and steering actions.
+Only the steering task was trained in this experiment.
+
+\paragraph{Policy and training.}
+At 10\,Hz the policy receives normalized lateral and heading errors and
+the lateral components of three preview points in the estimated vehicle
+frame, divided by their distances along the route (3, 6 and 12\,m).
+A linear combination of the five values saturates at $\pm0.52$\,rad.
+The cross-entropy method samples 32 candidates per generation, including
+the current mean, and updates the sampling distribution toward the best six.
+The score combines signed route progress, a time cost, squared tracking
+error and squared wheel motion. Arrival adds 25 and failure costs 40.
+No expert steering labels enter the update.
+
+The 16 generations used 490,084 transitions on three Cedar Valley routes
+with varied starting positions and headings, ideal observations and no
+traffic. We then froze the coefficients. Training returns measure the
+sampled population on each generation's starts.
+\chart{1}{figures/rl.pdf}{The population quickly learned to finish the training routes. The right panel compares two runs with stereo localization, traffic and imitation speed control. The two cars reached bends at different times.}
+
+\paragraph{Paired tests.}
+Three new seeds (901--903) across 18 destinations gave 54 matched starts
+with traffic, ideal sensor readings and rule-based speed control. Each
+trial had 300 simulated seconds. The table averages per-drive RMS error
+and total absolute front-wheel angle change over successful runs.
+\begin{center}\small
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Test & Steering & Arrivals & Lateral RMS & Wheel travel \\
+\midrule
+Ideal, three maps & Pure pursuit & 51/54 & 8.8 cm & 1.93 rad \\
+ & Learned & 51/54 & 5.6 cm & 2.51 rad \\
+Stereo, farm & Pure pursuit & 1/1 & 1.0 cm & 0.10 rad \\
+ & Learned & 1/1 & 4.1 cm & 0.89 rad \\
+Stereo, village & Pure pursuit & 1/1 & 9.8 cm & 2.21 rad \\
+ & Learned & 1/1 & 5.6 cm & 4.69 rad \\
+\bottomrule
+\end{tabular}
+\end{center}
+Both controllers timed out at Lake Haven on seeds 901 and 903. Both
+recorded contact near Alder Village in Highlands on seed 902. The
+zero-steering control completed none of the 54 starts. The two stereo
+pairs used CPU camera rendering, centered starts and seed 41. The
+learned controller moved the wheels more and tracked the straight
+approach less accurately. Pure pursuit remains the default. These
+trials do not establish transfer to Gazebo physics or real vehicles.

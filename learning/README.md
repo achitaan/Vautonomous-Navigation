@@ -30,7 +30,7 @@ A rule-based driver selects a maneuver and a speed in m/s by considering road cu
 3. The first clone drives 20 episodes with seeds 200–219 under the same supervisor. The expert labels all valid states encountered, including disagreements and recoveries. This is one round of dataset aggregation (DAgger).
 4. A second forest fits all 16,791 labels. Fit seeds are 107 and 108. The majority maneuver wins. Its supporting trees supply the mean target speed. The reported confidence is the winning vote fraction. It is uncalibrated.
 
-The final model has seven maneuver labels. A wait command forces zero target speed. The tactical model does not steer, change lanes, or learn from rewards. Reinforcement learning remains future work.
+The final model has seven maneuver labels. A wait command forces zero target speed. The tactical model does not steer, change lanes, or learn from rewards. A separate [reinforcement learning environment](rl/README.md) trains steering from episode returns.
 
 ## How the car handled a green light
 

@@ -15,6 +15,7 @@ struct Actor {
     std::string kind;
     Pose pose; // geometric centre
 };
+bool contact(const Pose &, const std::vector<Actor> &, const std::vector<Prop> &);
 struct World {
     Network network;
     std::vector<Prop> props;
